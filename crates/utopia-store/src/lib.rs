@@ -23,6 +23,7 @@ pub mod graph;
 pub mod implication_rules;
 pub mod jobs;
 pub mod kbs;
+pub mod links;
 pub mod mappings;
 pub mod materialize;
 pub mod members;
