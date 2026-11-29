@@ -336,17 +336,7 @@ async fn guard(
     caller: &ReviewCaller,
     operation: AgentOperation,
 ) -> Result<bool, AppError> {
-    let since = chrono::Utc::now() - chrono::Duration::hours(1);
-    let finalized = utopia_store::token_agent_actions::finalized_since(
-        &state.pool,
-        caller.kb_id,
-        caller.token.token_id,
-        since,
-    )
-    .await?;
-    if finalized >= TOKEN_WRITES_PER_HOUR {
-        return Err(rate_limited());
-    }
+    within_limit(state, caller).await?;
     match operation {
         AgentOperation::Merge | AgentOperation::RevertMerge => {
             utopia_store::token_agent_actions::breaker_tripped(
@@ -358,6 +348,23 @@ async fn guard(
         }
         _ => Ok(false),
     }
+}
+
+/// 限速那一半：这枚令牌这一小时落地的笔数到顶了就答 `agent_rate_limited`。链接（0077）
+/// 不在裁定表里、没有熔断器，只问这一半——它落地的行照样数进同一个总数
+pub(crate) async fn within_limit(state: &AppState, caller: &ReviewCaller) -> Result<(), AppError> {
+    let since = chrono::Utc::now() - chrono::Duration::hours(1);
+    let finalized = utopia_store::token_agent_actions::finalized_since(
+        &state.pool,
+        caller.kb_id,
+        caller.token.token_id,
+        since,
+    )
+    .await?;
+    if finalized >= TOKEN_WRITES_PER_HOUR {
+        return Err(rate_limited());
+    }
+    Ok(())
 }
 
 /// 审核台的总览，与会话读到的同一个聚合
@@ -406,7 +413,7 @@ pub(crate) async fn keep(
 
 /// 这枚令牌的一次写入，交给 store 的样子。`breaker` 是 [`guard`] 刚问出来的：
 /// 跳着的话 store 把这一次合并或撤回留成提议（`breaker`）
-fn token_write(
+pub(crate) fn token_write(
     caller: &ReviewCaller,
     rationale: Option<&str>,
     batch_id: Option<Uuid>,

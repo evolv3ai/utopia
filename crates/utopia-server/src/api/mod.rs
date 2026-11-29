@@ -12,6 +12,7 @@ mod google_drive_routes;
 mod graph_routes;
 mod jobs_routes;
 mod kbs;
+mod link_routes;
 mod mapping_routes;
 mod mcp;
 mod members_routes;
@@ -447,6 +448,16 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
         .route(
             "/kbs/{id}/entities/{entity_id}",
             get(graph_routes::entity_detail).patch(graph_routes::update_entity),
+        )
+        // 按 id 写两个实体之间的链接（0077）：单条、成批、整批撤回
+        .route(
+            "/kbs/{id}/entities/{entity_id}/links",
+            post(link_routes::link_entity),
+        )
+        .route("/kbs/{id}/links/batch", post(link_routes::link_batch))
+        .route(
+            "/kbs/{id}/links/batches/{batch_id}/revert",
+            post(link_routes::revert_link_batch),
         )
         .route(
             "/kbs/{id}/entities/{entity_id}/history",

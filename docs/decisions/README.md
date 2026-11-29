@@ -57,6 +57,7 @@ By domain; the domains are the files of [../design/](../design/README.md). **Sta
 |---|---|---|---|
 | 0041 | [A name is a claim about an entity](0041-a-name-is-a-claim-about-an-entity.md) | In progress |  |
 | 0071 | [A source may declare its names identities](0071-a-source-may-declare-its-names-identities.md) | Implemented |  |
+| 0077 | [A link between two entities is written by id](0077-a-link-between-two-entities-is-written-by-id.md) | In progress |  |
 
 ### [time](../design/time.md)
 
