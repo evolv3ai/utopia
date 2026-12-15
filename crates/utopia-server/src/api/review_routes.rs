@@ -79,7 +79,7 @@ pub struct ReviewQuery {
 /// 内容只回当前那一档的一页。切换分档或翻页各发一次请求，代价是多几次往返，
 /// 换来的是**数字不再骗人**，而且一个有十万条待办的库也翻得到底。
 ///
-/// 个人令牌也能读（0076）：令牌走 `review_ops::list`，Review 的十一个分档都开，`mappings`
+/// 个人令牌也能读（0080）：令牌走 `review_ops::list`，Review 的十一个分档都开，`mappings`
 /// 不是分档、仍只给会话；会话照旧过下面的 `require_kb`。两边过了检查拿的都是
 /// [`queue_page`] 的那一页
 pub async fn list(
@@ -111,7 +111,7 @@ pub async fn list(
     ))
 }
 
-/// 一档的一页：计数、档名、这一页的条目，以及这一档翻到底一共多少行（`total`，0076）。
+/// 一档的一页：计数、档名、这一页的条目，以及这一档翻到底一共多少行（`total`，0080）。
 ///
 /// **这里不做授权。** 会话那一段先过 `require_kb`，令牌那一段先过 `review_ops` 的读检查，
 /// 两边过了才到这里——档的 `match` 只写这一处，两个入口拿到的是同一页。
@@ -195,7 +195,7 @@ pub(super) async fn queue_page(
             utopia_store::resolution::list_merges_total(pool, kb_id).await?,
         ),
         // agent 的每一笔（0025）：建议、自动裁决与人的回答，最新的在前。令牌 agent 台账的行
-        // 按动作时间并进同一页（0076 决定 7），带 `source: "token"`；治理 agent 的行原样
+        // 按动作时间并进同一页（0080 决定 7），带 `source: "token"`；治理 agent 的行原样
         "agent" => (
             json!(
                 utopia_store::token_agent_actions::agent_history(pool, kb_id, limit, offset)
@@ -212,7 +212,7 @@ pub(super) async fn queue_page(
             ))
         }
     };
-    // 令牌 agent 开着的提议挂在它指着的那一条上（0076）：键只在有提议时出现，没有提议的
+    // 令牌 agent 开着的提议挂在它指着的那一条上（0080）：键只在有提议时出现，没有提议的
     // 条目与从前逐字相等。会话、令牌、MCP 拿的都是这一页，所以只挂这一处
     review_ops::attach_section_proposals(state, kb_id, queue, &mut items).await?;
 
@@ -253,7 +253,7 @@ pub(super) fn world_precision(p: Option<&str>) -> Result<&'static str, utopia_co
 /// 人工闭合一条事实的有效区间（"这事在某时结束了"）——走作废+改写，
 /// 与自动闭合同一机制，账本可回放。
 ///
-/// 写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_fact`），事实不动，等
+/// 写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_fact`），事实不动，等
 /// 登录的人在 Review 里答。令牌在进下面这一段之前就离开了处理函数；会话照旧跑
 /// [`fact_closing`]，回答与审计行同从前一个字不差
 pub async fn close_fact(
@@ -351,7 +351,7 @@ pub struct ConflictBody {
 
 /// 时态冲突裁决（S3：自动闭合拿不准的那些）。
 ///
-/// 写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_conflict`），矛盾行与
+/// 写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_conflict`），矛盾行与
 /// 两条事实都不动，等登录的人在 Review 里答。令牌在进下面这一段之前就离开了处理函数；
 /// 会话照旧跑 [`conflict_resolution`]，回答与审计行同从前一个字不差
 pub async fn resolve_conflict(
@@ -407,7 +407,7 @@ pub struct DecideBody {
     pub rationale: Option<String>,
 }
 
-/// 人裁一对重复项。写令牌也能裁（0076）：分开走 `review_ops::keep`，合并走
+/// 人裁一对重复项。写令牌也能裁（0080）：分开走 `review_ops::keep`，合并走
 /// `review_ops::merge_pair`——合并先过服务端的闸门，被留下的不落地、只留一条提议。
 /// 两样都经裁定表、记进令牌 agent 的台账，不算人的先例。令牌在进下面这一段之前就
 /// 离开了处理函数：会话照旧跑下面这一段，不问闸门
@@ -498,7 +498,7 @@ pub struct AgentAnswerBody {
 /// 人回答 agent 的一笔（0025）。回答走的是人的裁决路径：decided_by 是这个人，
 /// 台账记的是这个人——它就此成为下一轮的先例。
 ///
-/// **只收会话**（0076）：这条路由是「以人的身份合并、分开、撤回一对」的第二条路，个人令牌
+/// **只收会话**（0080）：这条路由是「以人的身份合并、分开、撤回一对」的第二条路，个人令牌
 /// 在提取器那里就是 401。令牌想说它会怎么答，走 [`propose_governor`] 的那条路由，只留一条
 /// 提议。下面的语句原样挪进了 [`governor_answer`]，会话的回答与审计行同从前一个字不差
 pub async fn agent_answer(
@@ -645,7 +645,7 @@ async fn governor_answer(
     Ok(())
 }
 
-// ───────────────────────── 人答令牌 agent 的提议（0076） ─────────────────────────
+// ───────────────────────── 人答令牌 agent 的提议（0080） ─────────────────────────
 //
 // 令牌的合并被闸门留下、或者令牌想撤一次不是令牌 agent 做的合并时，图上什么都没动，
 // 台账里留着一条开着的提议。答它的只能是登录的人：下面两个处理函数只收 `AuthUser`，
@@ -959,7 +959,7 @@ async fn approve_revert(
     Ok(Approved::Done(Applied::merge(Some(merge_id))))
 }
 
-// ── 合并之外的提议（0076）：Review 其余各档里只能提议的操作 ──
+// ── 合并之外的提议（0080）：Review 其余各档里只能提议的操作 ──
 //
 // 这些提议的 payload 里存着那次调用的请求体原样（`request`）。批准就是拿这份请求体去跑
 // **人自己的那段代码**——每个开给令牌的处理函数都把会话的语句原样挪进了一个函数，会话
@@ -1356,7 +1356,7 @@ async fn answer_proposal(
     Ok((closed_as, applied))
 }
 
-/// 人答令牌 agent 的一条提议（0076）。只收会话；要这个库的 Editor
+/// 人答令牌 agent 的一条提议（0080）。只收会话；要这个库的 Editor
 pub async fn agent_proposal_answer(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
@@ -1392,7 +1392,7 @@ fn outcome_error(e: &utopia_core::AppError) -> (Option<&'static str>, String) {
     }
 }
 
-/// 一次答多条提议（0076）：1 到 500 条，一个动作。每一条走 [`answer_proposal`]，与单条
+/// 一次答多条提议（0080）：1 到 500 条，一个动作。每一条走 [`answer_proposal`]，与单条
 /// 同一个回答；回来按请求的次序一条一个结果，一条没成不拖累别的。0 条或超过 500 条
 /// 整个拒绝，一条都不答
 pub async fn agent_proposal_answers(
@@ -1452,7 +1452,7 @@ const BATCH_MAX: usize = 500;
 /// 批量裁决（#428）：与单条 `decide` 同一条路——每条各自合并/分开、各自记
 /// 台账，回来的是逐条结果。一次只推一遍前端刷新。
 ///
-/// 写令牌也能成批裁（0076）：令牌走 `review_ops::batch`——最多 50 对，每一对走单笔的
+/// 写令牌也能成批裁（0080）：令牌走 `review_ops::batch`——最多 50 对，每一对走单笔的
 /// 那条令牌路径（合并先过闸门），服务端发一个 `batch_id`；它在进下面这一段之前就离开了
 /// 处理函数。会话照旧跑下面这一段：上限 500，不问闸门，回答的形状不变
 pub async fn batch(
@@ -1593,7 +1593,7 @@ async fn revert_as_person(
     Ok(json!({ "outcome": "applied" }))
 }
 
-/// 把令牌的一批做出的合并整批撤回（0076）：`POST /review/agent-batches/{batch_id}/revert`。
+/// 把令牌的一批做出的合并整批撤回（0080）：`POST /review/agent-batches/{batch_id}/revert`。
 ///
 /// 编辑者的写令牌与登录的编辑者都能调。令牌走 `review_ops::revert_batch`——每一次合并
 /// 经 `review_ops::revert_merge`；人走人的撤回路径（[`revert_as_person`]），一次合并一次。
@@ -1649,7 +1649,7 @@ pub async fn agent_batch_revert(
     Ok(Json(review_ops::unit_revert_answer(batch_id, outcomes)))
 }
 
-/// 人确认一条事实。写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_fact`），
+/// 人确认一条事实。写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_fact`），
 /// 事实不动，等登录的人在 Review 里答。令牌在进下面这一段之前就离开了处理函数；会话照旧
 /// 跑 [`fact_confirmation`]，回答与审计行同从前一个字不差
 pub async fn confirm_fact(
@@ -1700,7 +1700,7 @@ async fn fact_confirmation(
     Ok(())
 }
 
-/// 人拒绝一条事实。写令牌也能调（0076）：与确认一样只留一条提议；会话照旧跑
+/// 人拒绝一条事实。写令牌也能调（0080）：与确认一样只留一条提议；会话照旧跑
 /// [`fact_rejection`]
 pub async fn reject_fact(
     State(state): State<AppState>,
@@ -1755,7 +1755,7 @@ struct TokenRevertBody {
     rationale: Option<String>,
 }
 
-/// 撤回一次合并。写令牌也能撤（0076）：令牌走 `review_ops::revert_merge`——令牌 agent
+/// 撤回一次合并。写令牌也能撤（0080）：令牌走 `review_ops::revert_merge`——令牌 agent
 /// 做的合并直接撤，人或治理 agent 做的只留一条提议，不碰保险丝；它在进下面这一段之前
 /// 就离开了处理函数。会话照旧跑下面这一段。
 ///
@@ -1834,7 +1834,7 @@ pub struct ManualMergeBody {
     pub rationale: Option<String>,
 }
 
-/// 手动合并（实体面板"Merge into…"入口）。写令牌也能合（0076）：令牌走
+/// 手动合并（实体面板"Merge into…"入口）。写令牌也能合（0080）：令牌走
 /// `review_ops::merge_entities`，先过服务端的闸门，被留下的只留一条提议；它在进下面
 /// 这一段之前就离开了处理函数。会话照旧跑下面这一段，不问闸门
 pub async fn manual_merge(
@@ -1913,7 +1913,7 @@ fn default_history_per() -> i64 {
 
 /// 决策台账：review 域的审计事件，服务端分页。
 ///
-/// 个人令牌也能读（0076），走 `review_ops::history`，拿到的是同一个 `{events, total}`；
+/// 个人令牌也能读（0080），走 `review_ops::history`，拿到的是同一个 `{events, total}`；
 /// 会话照旧跑下面这一段
 pub async fn history(
     State(state): State<AppState>,
@@ -1938,7 +1938,7 @@ pub async fn history(
 
 /// 审核台的总览（#377）：等着办的、办过的、库的成色。三段聚合，一次返回。
 ///
-/// 个人令牌也能读（0076），走 `review_ops::summary`；会话照旧
+/// 个人令牌也能读（0080），走 `review_ops::summary`；会话照旧
 pub async fn summary(
     State(state): State<AppState>,
     caller: SessionOrToken,
@@ -1967,7 +1967,7 @@ pub struct DecideMappingReq {
 /// 下一轮探索会再次算出被拒绝过的那条，`propose` 的 `WHERE status = 'proposed'`
 /// 据此不把它刷回待看。
 ///
-/// 写令牌也能定（0076）：裁定表里映射是「直接落地」，令牌走 `review_ops::decide_mapping`——
+/// 写令牌也能定（0080）：裁定表里映射是「直接落地」，令牌走 `review_ops::decide_mapping`——
 /// 过限速、状态与台账行、审计行一个事务。令牌在进下面这一段之前就离开了处理函数；会话
 /// 照旧跑下面的代码，回答与审计行同从前一个字不差
 pub async fn decide_mapping(
@@ -2030,7 +2030,7 @@ pub struct DecideViolationReq {
 /// 不再提它。撤哪条由请求指名（`fact_id`），单事实的种类可省；撤完重算一遍检查，
 /// 那条事实牵连的其它违规一并清掉。改公理仍然走本体页——那是另一个页面的事。
 ///
-/// 写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_violation`），违规行与
+/// 写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_violation`），违规行与
 /// 事实都不动，等登录的人在 Review 里答。令牌在进下面这一段之前就离开了处理函数；会话
 /// 照旧跑 [`violation_decision`]，回答与审计行同从前一个字不差
 pub async fn decide_violation(
@@ -2216,7 +2216,7 @@ async fn violation_decision(
 /// `predicates_with_axioms` 一并回给前端：**零和零的含义不同**。没有公理时
 /// 结论是"没有判据"，界面该说"先导一份带公理的本体"，而不是"未发现矛盾"。
 ///
-/// 写令牌也能跑（0076）：裁定表里这一行是「直接落地」，令牌走 `review_ops::run_check`——
+/// 写令牌也能跑（0080）：裁定表里这一行是「直接落地」，令牌走 `review_ops::run_check`——
 /// 过限速，跑的就是下面的 [`consistency_run`]，跑完写一行台账与带令牌名字的审计行。会话
 /// 照旧：回答与审计行同从前一个字不差
 pub async fn run_consistency_check(
@@ -2295,7 +2295,7 @@ pub struct DecideDefectReq {
 ///
 /// **两个出路而不是三个**：本体缺陷压根没看数据，所以没有「数据错了」这一条。
 ///
-/// 写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_defect`），缺陷行不动，
+/// 写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_defect`），缺陷行不动，
 /// 等登录的人在 Review 里答。令牌在进下面这一段之前就离开了处理函数；会话照旧跑
 /// [`defect_decision`]，回答与审计行同从前一个字不差
 pub async fn decide_defect(
@@ -2453,7 +2453,7 @@ pub async fn decide_pending(
     }
 }
 
-// ───────────────────── 令牌自己的两个入口（0076） ─────────────────────
+// ───────────────────── 令牌自己的两个入口（0080） ─────────────────────
 //
 // 等点头的事实与治理的一笔，令牌**不从人的路由进**：上面的 `decide_pending`、
 // `pending_for_chunk` 与 `agent_answer` 照旧只收 `AuthUser`，个人令牌在提取器那里就是 401。
@@ -2482,7 +2482,7 @@ async fn token_body<T: serde::de::DeserializeOwned>(
     }
 }
 
-/// 令牌提议对一条等点头的事实点头或摇头（0076）。**只留提议**：`pending_facts` 那一行不动，
+/// 令牌提议对一条等点头的事实点头或摇头（0080）。**只留提议**：`pending_facts` 那一行不动，
 /// 不落事实、不记拒绝；登录的人在 Review 里批准时，那一次点头是这个人的。请求体是
 /// `{"action": "confirm" | "reject"}`。会话调这里是 403 `token_required`——人点头走
 /// [`decide_pending`]
@@ -2504,7 +2504,7 @@ pub async fn propose_pending(
     ))
 }
 
-/// 令牌提议怎么回答治理 agent 的一笔（0076）。**只留提议**：治理的那一行、那一对、保险丝都
+/// 令牌提议怎么回答治理 agent 的一笔（0080）。**只留提议**：治理的那一行、那一对、保险丝都
 /// 不动，不排治理任务；登录的人在 Review 里批准时，跑的是他自己回答治理的那段代码
 /// （[`governor_answer`]），不带令牌的理由。请求体是
 /// `{"action": "merge" | "keep" | "revert", "rationale": …}`。会话调这里是 403
@@ -2541,7 +2541,7 @@ pub async fn propose_governor(
 
 /// 跑一遍物化推导。
 ///
-/// 写令牌也能跑（0076）：与一致性检查同一行裁定，令牌走 `review_ops::run_check`——开关
+/// 写令牌也能跑（0080）：与一致性检查同一行裁定，令牌走 `review_ops::run_check`——开关
 /// 关着答的是同一个 `inference_off`（一行不写），开着就过限速、跑下面的
 /// [`inference_run`]、写一行台账与带令牌名字的审计行。会话照旧
 pub async fn run_inference(
@@ -2636,7 +2636,7 @@ pub struct DecideAlignmentRuleReq {
 /// 一次提交，答 202 和 job id。批准且要读数的先排 `read_phrases`（填缓存后自己排物化），
 /// 否则直接排物化——驳回也要重算，隐含行得退掉
 ///
-/// 写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_alignment_rule`），规则行
+/// 写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_alignment_rule`），规则行
 /// 不动、不排任务，答的是 200 与提议——不是 202，什么都还没收下。令牌在进下面这一段之前
 /// 就离开了处理函数；会话照旧跑 [`alignment_rule_decision`]，仍答 202 和 job id
 pub async fn decide_alignment_rule(
@@ -2705,7 +2705,7 @@ async fn alignment_rule_decision(
     Ok(job_id)
 }
 
-/// 人定一条短语签名绑到哪个属性。写令牌也能调（0076）：它**只留一条提议**
+/// 人定一条短语签名绑到哪个属性。写令牌也能调（0080）：它**只留一条提议**
 /// （`review_ops::propose_alignment_phrase`），绑定行不动、不排任务，答的是 200 与提议。
 /// 令牌在进下面这一段之前就离开了处理函数；会话照旧跑 [`alignment_phrase_decision`]，
 /// 仍答 202 和 job id
@@ -2878,7 +2878,7 @@ pub async fn decide_alignment_kind_word(
     if let Some(token) = pat {
         // 令牌过了上面两道从前就有的检查（所以主人不够格时仍是那句不带 code 的 403），
         // 之后只有 store 的那一次调用换了：判定连同一行台账一个事务，审计行多带令牌的
-        // 名字与台账行的 id。回答同从前；**不过限速**（0076：这条路由不为令牌收窄）
+        // 名字与台账行的 id。回答同从前；**不过限速**（0080：这条路由不为令牌收窄）
         let caller = ReviewCaller { user, token, kb_id };
         let answer =
             review_ops::kind_word_decision(&state, &caller, &kind_word, req.class.as_deref())
@@ -2945,7 +2945,7 @@ pub struct DecideErrataReq {
 
 /// 人答勘误 agent 留下的一笔（0044 决定 7）：批了就执行那个动作，否了只记一笔。
 ///
-/// 写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_errata`），那一笔仍然
+/// 写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_errata`），那一笔仍然
 /// 留着、事实不动，等登录的人在 Review 里答。令牌在进下面这一段之前就离开了处理函数；
 /// 会话照旧跑 [`errata_decision`]，回答与审计行同从前一个字不差
 pub async fn decide_errata(

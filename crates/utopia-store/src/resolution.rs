@@ -900,9 +900,8 @@ fn like_escaped(name: &str) -> String {
 /// 合并越成功、漏得越多，是个会自我加剧的洞。
 ///
 /// **已知不覆盖**：两个名字既不互相包含、又没有共同别名做桥的情形
-///（`启明 X7 加速卡` 与 `启明 X7 推理加速卡`）。那要三元组相似度，而
-/// `CREATE EXTENSION pg_trgm` 需要超级权限——本仓库是受限角色连库（见 `migrations/0010_least_privilege_role.sql`），
-/// 装扩展会在部署上失败。留给需要时再说。
+///（`启明 X7 加速卡` 与 `启明 X7 推理加速卡`）。那要三元组相似度。`pg_trgm` 是受信任的扩展，
+/// 迁移 0130 已经装上（库的属主就能装，不用超级用户），但这里的召回还没用相似度。留给需要时再说。
 ///
 /// **性能**：从这个库的 `known_as` 事实出发（走 `facts_live_predicate_idx`），按 id 回连实体，
 /// 一趟读完，没有逐实体的相关子查询。LIKE 本身用不上索引，仍是对每个名字的一次扫描；
@@ -1526,6 +1525,102 @@ pub async fn existing_by_name(
     Ok(id)
 }
 
+/// 这篇文档上一次抽取认下的**有名字的**实体：`(id, 类别词, 本名)`，按在文档里首次出现的
+/// 分块排序（#1513）。
+///
+/// 重抽从这里起步，而不是从空清单起步：从前每次重抽，每个提及都重新走一遍跨文档消解，
+/// 而消解在画像灰区、同名并列时宁分勿合——一篇没改过的文档重抽一次，就多出一批同名
+/// 同类的实体和一批审核对。
+///
+/// 认的是还活着的事实的证据落在这篇文档的分块上（含旧版本被取代的分块）的主语和宾语，
+/// 名字事实也算；并掉的跟着 `merged_into` 走到存活者。被描述的东西不进这份清单：清单会
+/// 送进提示词、按名字认，「一家医院」不该当名字用；它们按描述原文在本文档内认回，见
+/// [`described_entities_of_document`]
+pub async fn named_entities_of_document(
+    pool: &PgPool,
+    kb_id: Uuid,
+    document_id: Uuid,
+) -> AppResult<Vec<(Uuid, String, String)>> {
+    let rows: Vec<(Uuid, String, String, i32)> = sqlx::query_as(
+        "WITH RECURSIVE touched AS (
+             SELECT t.id AS entity_id, min(c.seq) AS first_seq
+               FROM fact_evidence fe
+               JOIN facts f ON f.id = fe.fact_id
+               JOIN chunks c ON c.id = fe.chunk_id
+               CROSS JOIN LATERAL (VALUES (f.subject_id), (f.object_id)) AS t(id)
+              WHERE fe.document_id = $2 AND f.kb_id = $1
+                AND f.invalidated_at IS NULL AND t.id IS NOT NULL
+              GROUP BY t.id
+         ), up(start, id, depth) AS (
+             SELECT entity_id, entity_id, 0 FROM touched
+             UNION ALL
+             SELECT up.start, e.merged_into, up.depth + 1
+               FROM up JOIN entities e ON e.id = up.id
+              WHERE e.merged_into IS NOT NULL AND up.depth < 16
+         )
+         SELECT s.id, coalesce(s.specific_type, ''), s.canonical_name, min(t.first_seq)
+           FROM up
+           JOIN entities s ON s.id = up.id
+           JOIN touched t ON t.entity_id = up.start
+          WHERE s.kb_id = $1 AND s.merged_into IS NULL AND s.description IS NULL
+          GROUP BY s.id, s.specific_type, s.canonical_name
+          ORDER BY min(t.first_seq), s.id",
+    )
+    .bind(kb_id)
+    .bind(document_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, kind, name, _)| (id, kind, name))
+        .collect())
+}
+
+/// 这篇文档上一次抽取建下的**被描述的**东西：`(描述原文, 存活者 id)`，同一段描述取最早
+/// 建的那个（#1534）。
+///
+/// 同一次抽取里，同一段描述在整篇文档内只建一个实体（`extraction_open` 的 `described`）；
+/// 重抽也按这条走，否则一篇没改过的文档每重抽一次，每个被描述的东西就多一份、挂着它的
+/// 陈述也多一份。它们只用来按描述原文认回，不进提示词清单，也不参与名字召回：描述照旧
+/// 不跨文档。
+///
+/// 认的范围和 [`named_entities_of_document`] 一样：活着的事实的证据落在这篇文档的分块上，
+/// 主语或宾语是被描述的东西；并掉的跟着 `merged_into` 走到存活者
+pub async fn described_entities_of_document(
+    pool: &PgPool,
+    kb_id: Uuid,
+    document_id: Uuid,
+) -> AppResult<Vec<(String, Uuid)>> {
+    let rows: Vec<(String, Uuid)> = sqlx::query_as(
+        "WITH RECURSIVE touched AS (
+             SELECT DISTINCT t.id AS entity_id
+               FROM fact_evidence fe
+               JOIN facts f ON f.id = fe.fact_id
+               CROSS JOIN LATERAL (VALUES (f.subject_id), (f.object_id)) AS t(id)
+              WHERE fe.document_id = $2 AND f.kb_id = $1
+                AND f.invalidated_at IS NULL AND t.id IS NOT NULL
+         ), up(start, id, depth) AS (
+             SELECT entity_id, entity_id, 0 FROM touched
+             UNION ALL
+             SELECT up.start, e.merged_into, up.depth + 1
+               FROM up JOIN entities e ON e.id = up.id
+              WHERE e.merged_into IS NOT NULL AND up.depth < 16
+         )
+         SELECT DISTINCT ON (o.description) o.description, s.id
+           FROM up
+           JOIN entities o ON o.id = up.start
+           JOIN entities s ON s.id = up.id
+          WHERE o.kb_id = $1 AND o.description IS NOT NULL
+            AND s.kb_id = $1 AND s.merged_into IS NULL
+          ORDER BY o.description, o.id",
+    )
+    .bind(kb_id)
+    .bind(document_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
 pub async fn refresh_disambiguators(pool: &PgPool, kb_id: Uuid, name: &str) -> AppResult<()> {
     let group: Vec<(Uuid,)> = sqlx::query_as(
         "SELECT id FROM entities
@@ -1823,7 +1918,7 @@ pub(crate) async fn assemble_reviews(
             )
         })
         .collect();
-    // 令牌 agent 在这一页上开着的提议（0076）：同样一趟查完。没有提议的卡片不多一个键
+    // 令牌 agent 在这一页上开着的提议（0080）：同样一趟查完。没有提议的卡片不多一个键
     let pairs: Vec<(Uuid, Uuid, Uuid)> =
         rows.iter().map(|r| (r.id, r.left_id, r.right_id)).collect();
     let mut agent_proposals =
@@ -1910,7 +2005,7 @@ pub async fn list_reviews(
     assemble_reviews(pool, kb_id, rows).await
 }
 
-/// [`list_reviews`] 在同一个 `types` 下翻到底一共多少行（0076：列表响应里的 `total`）。
+/// [`list_reviews`] 在同一个 `types` 下翻到底一共多少行（0080：列表响应里的 `total`）。
 /// FROM / JOIN / WHERE 与列表逐字相同：两边实体有一边不在的那一对，列表不列，这里也不数
 pub async fn list_reviews_total(pool: &PgPool, kb_id: Uuid, types: TypeFilter) -> AppResult<i64> {
     let sql = format!(
@@ -1924,7 +2019,7 @@ pub async fn list_reviews_total(pool: &PgPool, kb_id: Uuid, types: TypeFilter) -
     Ok(sqlx::query_scalar(&sql).bind(kb_id).fetch_one(pool).await?)
 }
 
-/// 这个库里一对还在等的重复项，与列表里那一条同一个形状（0076：令牌读一张卡片的证据）。
+/// 这个库里一对还在等的重复项，与列表里那一条同一个形状（0080：令牌读一张卡片的证据）。
 ///
 /// 条件与 `list_reviews` 一致：属于这个库、状态是 pending、两边实体都在。**认不出的 id、
 /// 已经裁过的、别的库的，全都回 `None`**——调用方答同一个「没有」，不告诉对面是哪一种
@@ -2180,7 +2275,7 @@ async fn entity_full(pool: &PgPool, kb_id: Uuid, id: Uuid) -> AppResult<EntityFu
     .ok_or(AppError::NotFound)
 }
 
-/// [`entity_full`] 走调用方的连接：令牌的合并在自己的事务里读两边（0076）
+/// [`entity_full`] 走调用方的连接：令牌的合并在自己的事务里读两边（0080）
 async fn entity_full_on(
     conn: &mut sqlx::PgConnection,
     kb_id: Uuid,
@@ -2197,7 +2292,7 @@ async fn entity_full_on(
     .ok_or(AppError::NotFound)
 }
 
-/// 一侧已经并进别人时 [`merge_entities`] 的那一句。令牌的路径（0076）认这一句，
+/// 一侧已经并进别人时 [`merge_entities`] 的那一句。令牌的路径（0080）认这一句，
 /// 把它答成 `already_decided`；人的路径照旧把它原样给出去
 pub(crate) const ALREADY_MERGED: &str = "Entity already merged";
 
@@ -2247,7 +2342,7 @@ pub async fn merge_entities(
     Ok(done.merge_id)
 }
 
-/// 令牌的合并（0076）用的入口：[`merge_entities`] 的同一组检查、同一个事务里的合并，
+/// 令牌的合并（0080）用的入口：[`merge_entities`] 的同一组检查、同一个事务里的合并，
 /// 但跑在**调用方的事务**里，不提交。调用方在同一个事务里再写审核行、台账行、审计行，
 /// 提交之后自己调 [`merge_follow_up`]——那几步失败时合并已经在了，不能报成「没合」。
 ///
@@ -2280,7 +2375,7 @@ pub(crate) async fn merge_entities_in(
 
 /// 合并在事务里的那一半：从锁时间线到写合并日志，不开事务也不提交。
 /// [`merge_entities`]（人、攒批裁决器、治理 agent）与 [`merge_entities_in`]（令牌）
-/// 跑的是这同一段，所以令牌合出来的图与人合出来的一模一样（0076）
+/// 跑的是这同一段，所以令牌合出来的图与人合出来的一模一样（0080）
 #[allow(clippy::too_many_arguments)]
 async fn merge_core(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -2436,7 +2531,7 @@ async fn merge_core(
     // 现在是 `None`（0009），一个 `or` 就说完了，那次查询也省了
     let new_type_id = target.type_id.or(source.type_id);
 
-    // **两条 UPDATE 都带着 `merged_into IS NULL`**（0076）。调用方的检查是先读的：读完到
+    // **两条 UPDATE 都带着 `merged_into IS NULL`**（0080）。调用方的检查是先读的：读完到
     // 这里之间，另一个调用（人、治理 agent、令牌）可能已经把同一侧并走了。行锁让后到的
     // 等前一个提交，等到之后 WHERE 按新行重算——守卫不过就是零行，整个事务回滚，答的是
     // 检查本来就会答的那一句。没有这一道，输了的一方会再写一条合并日志：同一对合两次。
@@ -2559,7 +2654,7 @@ async fn merge_core(
 }
 
 /// 合并提交之后的那几步：签名检查、时态对账、消歧后缀。**都在事务之外**，所以失败时
-/// 合并已经在库里了。[`merge_entities`] 照旧把这里的错误原样返回；令牌的路径（0076）
+/// 合并已经在库里了。[`merge_entities`] 照旧把这里的错误原样返回；令牌的路径（0080）
 /// 把它记在一个 `applied` 的结果上，而不是报成合并失败
 pub(crate) async fn merge_follow_up(pool: &PgPool, kb_id: Uuid, done: &MergeDone) -> AppResult<()> {
     let merge_id = done.merge_id;
@@ -2734,20 +2829,22 @@ pub async fn revert_merge(pool: &PgPool, kb_id: Uuid, merge_id: Uuid) -> AppResu
     // 存活行之后可能被改写过（人改区间、时间线闭合、上面的搬回），证据随行复制到了新行上，
     // 所以顺着 supersedes 删到底，跟 `with_rewrites` 同一条链。
     // 存活的名字因此不再有身份证据的话，它重新等着补向量，跟来源关掉身份名一样（0071 决定 6）
-    sqlx::query(
+    let uncopied: Vec<Uuid> = sqlx::query_scalar(
         "WITH RECURSIVE chain(fact_id, chunk_id) AS (
              SELECT * FROM unnest($1::uuid[], $2::uuid[])
              UNION
              SELECT f.id, c.chunk_id FROM facts f JOIN chain c ON f.supersedes = c.fact_id AND f.kb_id = $3
          )
          DELETE FROM fact_evidence fe USING chain c
-          WHERE fe.fact_id = c.fact_id AND fe.chunk_id = c.chunk_id",
+          WHERE fe.fact_id = c.fact_id AND fe.chunk_id = c.chunk_id
+         RETURNING fe.fact_id",
     )
     .bind(&m.copied_evidence_facts)
     .bind(&m.copied_evidence_chunks)
     .bind(kb_id)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    crate::name_vectors::clear_without_identity_evidence(&mut tx, &uncopied).await?;
     sqlx::query("UPDATE facts SET invalidated_at = NULL WHERE id = ANY($1)")
         .bind(&m.invalidated_facts)
         .execute(&mut *tx)
@@ -2804,7 +2901,7 @@ pub async fn list_merges(
     .bind(offset)
     .fetch_all(pool)
     .await?;
-    // 令牌 agent 的那两样（0076），从台账读：哪些合并是令牌做的，哪些合并上有一条等人答的
+    // 令牌 agent 的那两样（0080），从台账读：哪些合并是令牌做的，哪些合并上有一条等人答的
     // 撤回提议。别的行两个键都不出，与从前一个字节不差
     let ids: Vec<Uuid> = rows.iter().map(|m| m.id).collect();
     let mut agents = crate::token_agent_actions::merge_agents(pool, kb_id, &ids).await?;
@@ -2817,7 +2914,7 @@ pub async fn list_merges(
     Ok(rows)
 }
 
-/// [`list_merges`] 翻到底一共多少行（0076：列表响应里的 `total`）。两个内连接与列表相同：
+/// [`list_merges`] 翻到底一共多少行（0080：列表响应里的 `total`）。两个内连接与列表相同：
 /// 源或目标实体已经不在的合并，列表不列，这里也不数
 pub async fn list_merges_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar(
@@ -3321,7 +3418,7 @@ pub async fn nearest_typed_entities(
     };
     let dims = query_vec.as_slice().len();
     let mut tx = pool.begin().await?;
-    crate::vector_index::relaxed_order(pool, &mut tx).await?;
+    crate::vector_index::relaxed_order(&mut tx).await?;
     let rows = sqlx::query_as(&format!(
         "WITH my_docs AS (
              SELECT DISTINCT ev.document_id FROM fact_evidence ev

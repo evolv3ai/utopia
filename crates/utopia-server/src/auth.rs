@@ -183,7 +183,7 @@ impl FromRequestParts<AppState> for AuthUser {
 /// 按推送时的 `external_id` 读回一篇文档（#1276）也是文档原件，开给令牌的理由写在决定 7。
 /// 分块检索（#1271）同样按决定 7 开给令牌。
 ///
-/// Review 的三条也收令牌（0076）：读重复项、读总览、把一对重复项分开。令牌在那三条里
+/// Review 的三条也收令牌（0080）：读重复项、读总览、把一对重复项分开。令牌在那三条里
 /// 走 `api::review_ops`，会话照旧；Review 其余的路由仍是 `AuthUser`。
 ///
 /// 令牌只收窄：`pat` 在的时候，路由先问 [`Self::require_write`] 或
@@ -242,7 +242,7 @@ impl SessionOrToken {
 /// 一枚令牌准不准往这个库里写：先看 scope，再看 `kb_ids`，顺序是契约的一部分
 /// （只读又够不着的令牌答 `token_read_only`）。
 ///
-/// 从 [`SessionOrToken::require_write`] 里拆出来，是因为 Review 的共享操作层（0076）
+/// 从 [`SessionOrToken::require_write`] 里拆出来，是因为 Review 的共享操作层（0080）
 /// 手里拿的是已经解出来的令牌，不是提取器；两处问的必须是同一句话、回同一个 code
 pub(crate) fn require_token_write(
     pat: &utopia_store::tokens::Authenticated,

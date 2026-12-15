@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 落地前的编号核对（ADR 0076）：一个决策记录编号和一个迁移编号，上游有没有人占了。
+# 落地前的编号核对（ADR 0080）：一个决策记录编号和一个迁移编号，上游有没有人占了。
 # 用法: bash scripts/check-upstream-numbers.sh <adr-number> <migration-number>
-#   例: bash scripts/check-upstream-numbers.sh 0076 0128
+#   例: bash scripts/check-upstream-numbers.sh 0080 0132
 # 退出码: 0 = 两个编号都没人占；1 = 撞号（打印撞上的文件）；2 = 读不到上游（或参数不对）。
 #
 # 「占了」有两种：上游 dev 上已经有这个编号的文件；或者某个还开着的上游 PR 带着这个编号的文件。
@@ -32,12 +32,12 @@ migration="$2"
 case "$adr$migration" in
     [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
     *)
-        echo "check-upstream-numbers: numbers are four digits each (for example 0076 0128)" >&2
+        echo "check-upstream-numbers: numbers are four digits each (for example 0080 0132)" >&2
         exit 2
         ;;
 esac
 if [ "${#adr}" -ne 4 ] || [ "${#migration}" -ne 4 ]; then
-    echo "check-upstream-numbers: numbers are four digits each (for example 0076 0128)" >&2
+    echo "check-upstream-numbers: numbers are four digits each (for example 0080 0132)" >&2
     exit 2
 fi
 

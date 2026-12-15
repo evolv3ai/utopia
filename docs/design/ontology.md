@@ -36,7 +36,11 @@ the person ticks one in the creation dialog [0008, 0009]. Five packs ship inside
 of about twenty rows, additive and without undo [0008]. An OWL file (Turtle or RDF/XML) is stored
 verbatim in the blob store and projected into the tables by a re-runnable derivation that reports
 what it did not project; a dry run precedes every import; individuals are never imported as facts
-[0001]. A **scenario pack** [0073] is the top-down start the standard packs are not: a small
+[0001]. The importer reads one file of at most 8 MB and does not follow `owl:imports`, so an
+ontology split over several files is merged first (`riot --output=ttl` over the files, or ROBOT
+`merge`), or taken as a release already merged into one file from a catalog such as
+[ohi.dev](https://ohi.dev), where FIBO production is one 6 MB Turtle file (#923). A **scenario
+pack** [0073] is the top-down start the standard packs are not: a small
 vocabulary written for one kind of corpus (企业档案, 合同链, 人事档案 ship first), with definitions
 written for the aligner, datatypes and units already right, and the competency questions that
 corpus is read for. It is one JSON file embedded in the binary, bilingual, installed at creation
@@ -263,6 +267,12 @@ the prompt, a description is read by people and by the aligner.
   person changes `temporal` on the page and reads pick it up at once, and a vocabulary that
   annotates a property with `utopia:temporal` (what the export writes) is imported with that value,
   a re-import updating an existing relation's [0031].
+- **A datatype property may say how its value is shown.** `utopia:display` (`title`, `status`,
+  `span_start`, `span_end`, `link`, `key`) and, beside `status`, `utopia:tones` are read on import,
+  kept as one object on `relation_types.display`, served by `GET /kbs/{id}/ontology` and written
+  back on export. A re-import follows `temporal`: a file that annotates the property sets the whole
+  value, a file that says nothing leaves it, and `utopia:display "none"` clears it. The engine never
+  reads it, and the panel does not draw it yet [0077].
 
 ## Proposed and not built
 

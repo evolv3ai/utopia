@@ -93,9 +93,9 @@ therefore only proposes statements; the nod stays a person's [0015 d6].
 
 **Review over MCP.** The Review tools live in `crates/utopia-server/src/api/review_tools.rs` and are
 served over MCP only, not in chat: four reads and sixteen writes, each under its ruling in ADR
-0076's authority table (four on duplicate pairs and merges, nine that only propose and change
+0080's authority table (four on duplicate pairs and merges, nine that only propose and change
 nothing until a signed-in editor approves them, three that finalize). They are described, with
-every argument, answer and refusal code, in the MCP documentation, `web/src/docs/mcp.md` [0076].
+every argument, answer and refusal code, in the MCP documentation, `web/src/docs/mcp.md` [0080].
 
 **MCP.** Streamable HTTP at `POST /api/v1/kbs/{kb_id}/mcp`, JSON responses, a personal token per
 person with scope read or write and a base list, every call re-authenticated and audited [0014].

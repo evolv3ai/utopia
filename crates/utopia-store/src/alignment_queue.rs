@@ -159,7 +159,7 @@ pub async fn list(
     } else {
         crate::type_bindings::signatures(pool, kb_id).await?
     };
-    // 排序的钥匙：先 `decided_at`，再条目自己的标识（0076）——短语与规则是 uuid `id`，
+    // 排序的钥匙：先 `decided_at`，再条目自己的标识（0080）——短语与规则是 uuid `id`，
     // 类别词是 `kind_word`。只按时间排的话，一轮对齐写下的行时间相同，翻页时每一页的
     // 先后可以不同：有的条目出现两次，有的一次也不出现。末尾的种类序号只在一个类别词
     // 恰好写成某个 uuid 的样子时才起作用，保证这是一个全序
@@ -229,7 +229,7 @@ pub async fn list(
         .collect())
 }
 
-/// [`list`] 翻到底一共多少条（0076：列表响应里的 `total`）：短语签名、类别词，**加上**
+/// [`list`] 翻到底一共多少条（0080：列表响应里的 `total`）：短语签名、类别词，**加上**
 /// 提议中的蕴含规则。`counts.alignment`（徽标）不数规则，按它翻页最后几条规则翻不到。
 /// 三段各用列表自己的 FROM / JOIN / WHERE——规则内连接结论属性，照样连
 pub async fn total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {

@@ -87,7 +87,7 @@ pub async fn counts(pool: &PgPool, kb_id: Uuid) -> AppResult<ReviewCounts> {
            (SELECT count(*) FROM entity_merges WHERE kb_id = $1) AS merges,
            (SELECT count(*) FROM agent_decisions
              WHERE kb_id = $1 AND status = 'proposed') AS agent,
-           -- Agent 一档的翻页总数：治理 agent 的行加令牌 agent 台账的行（0076 决定 7）。
+           -- Agent 一档的翻页总数：治理 agent 的行加令牌 agent 台账的行（0080 决定 7）。
            -- 只数前一种的话，最后几行台账翻不到。上面的 agent（徽标）不变
            ((SELECT count(*) FROM agent_decisions WHERE kb_id = $1)
              + (SELECT count(*) FROM token_agent_actions WHERE kb_id = $1)) AS agent_rows,
@@ -101,7 +101,7 @@ pub async fn counts(pool: &PgPool, kb_id: Uuid) -> AppResult<ReviewCounts> {
            (SELECT count(*) FROM (SELECT 1 FROM phrase_bindings b WHERE b.kb_id = $1 AND {waiting_phrase}
                                   UNION ALL SELECT 1 FROM type_bindings WHERE kb_id = $1 AND status = 'undecided') a) AS alignment,
            (SELECT count(*) FROM errata_actions WHERE kb_id = $1 AND status = 'held') AS errata,
-           -- 令牌 agent 开着的提议（0076）：留下的（held）与只能提议的（proposed）、还没人答的
+           -- 令牌 agent 开着的提议（0080）：留下的（held）与只能提议的（proposed）、还没人答的
            (SELECT count(*) FROM token_agent_actions t WHERE t.kb_id = $1
                AND t.outcome IN ('held', 'proposed') AND t.state IS NULL) AS agent_token_proposals",
         unconfirmed = unconfirmed_fact(),

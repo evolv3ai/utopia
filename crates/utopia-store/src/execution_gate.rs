@@ -33,7 +33,7 @@ pub struct Impact {
 /// 留给人的理由。`review_reason` 写卡片的 code，`explain` 写决策台账的句子。
 ///
 /// 前四种是 [`hold_for_merge`] 给的，产品自己的两个裁决者（攒批裁决器、治理 agent）只会
-/// 见到这四种。后两种只有 [`hold_for_token_merge`] 给（0076）：令牌 agent 要合的一对，
+/// 见到这四种。后两种只有 [`hold_for_token_merge`] 给（0080）：令牌 agent 要合的一对，
 /// 人分开过，或者合过又撤回过
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hold {
@@ -68,7 +68,7 @@ impl Hold {
         }
     }
 
-    /// 台账 `token_agent_actions.gate_reason` 存的稳定 code（0076）：只说是哪一种，
+    /// 台账 `token_agent_actions.gate_reason` 存的稳定 code（0080）：只说是哪一种，
     /// 不带谓词、不带数目——那些在请求的 payload 里
     pub fn code(&self) -> &'static str {
         match self {
@@ -143,7 +143,7 @@ pub fn hold(impact: &Impact) -> Option<Hold> {
     None
 }
 
-/// 令牌 agent 能在 Review 里做的操作（0076 决定 4）。一行对应裁定表的一行；
+/// 令牌 agent 能在 Review 里做的操作（0080 决定 4）。一行对应裁定表的一行；
 /// 这一刀只有 `Keep` 有调用方，其余的行先把裁定写在这里，路径跟着各自那一刀来
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AgentOperation {
@@ -200,7 +200,7 @@ impl AgentOutcome {
 }
 
 /// 所有者 2026-11-18 裁定的那张表（「Option 1: the recommended per-operation table」），
-/// 编进二进制：不是每库的设置，也不由 MCP 客户端、工具注解或 elicitation 执行（0076 决定 3）。
+/// 编进二进制：不是每库的设置，也不由 MCP 客户端、工具注解或 elicitation 执行（0080 决定 3）。
 ///
 /// **不写通配分支。** 新加一个操作而不给它裁定，应当编译不过，而不是悄悄落进某一档
 pub fn agent_ruling(op: AgentOperation) -> AgentRuling {
@@ -266,7 +266,7 @@ pub async fn hold_for_merge(
     Ok(hold(&impact_of(pool, kb_id, a, b).await?))
 }
 
-/// 令牌 agent 的合并过的闸门（0076）：先问 [`hold_for_merge`]——身份来源、矛盾、派生、
+/// 令牌 agent 的合并过的闸门（0080）：先问 [`hold_for_merge`]——身份来源、矛盾、派生、
 /// 回答，与产品自己的裁决者同一道；它不拦，再看两件只对令牌问的事，**都按实体 id、
 /// 不分左右**（手动合并没有审核行，只有两个实体）：
 ///

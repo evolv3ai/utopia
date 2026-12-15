@@ -1,4 +1,4 @@
-//! Review 的三个 MCP 工具（0076 决定 2）：`review_list`、`review_item`、`review_keep`。
+//! Review 的三个 MCP 工具（0080 决定 2）：`review_list`、`review_item`、`review_keep`。
 //!
 //! 要钉住的是**两个入口是同一个实现**：
 //!

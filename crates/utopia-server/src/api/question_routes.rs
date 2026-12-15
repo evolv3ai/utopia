@@ -278,7 +278,7 @@ pub(crate) fn adopt_request(req: &AdoptReq) -> serde_json::Value {
 /// 采纳一条提案（人改过的几格随请求来）：元素、回归用例、采纳的状态和后续任务一次提交。
 /// 复用时，代理读过之后人另定了、和提案不一样的形状或类别词留着没写，列在 `skipped` 里
 ///
-/// 写令牌也能调（0076）：它**只留一条提议**（`review_ops::propose_ontology`），提案与本体都
+/// 写令牌也能调（0080）：它**只留一条提议**（`review_ops::propose_ontology`），提案与本体都
 /// 不动、不排任务，等登录的人在 Review 里答。令牌在进下面这一段之前就离开了处理函数；会话
 /// 照旧采纳，回答与审计行同从前一个字不差
 pub async fn adopt(

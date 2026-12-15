@@ -186,6 +186,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
         .route("/kbs/{id}/export", get(export_routes::export))
         // 失败任务回队列（#216）：库内给 Editor，全局给管理员
         .route("/kbs/{id}/jobs/failed", get(jobs_routes::failed_in_kb))
+        .route("/kbs/{id}/jobs/active", get(jobs_routes::active_in_kb))
         .route("/kbs/{id}/jobs/requeue", post(jobs_routes::requeue_in_kb))
         .route("/jobs/requeue", post(jobs_routes::requeue_all))
         // 一个任务的状态（0051）：人定完短语签名拿到 job id 后来这里问跑完没
@@ -247,7 +248,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             "/me/tokens/{token_id}",
             axum::routing::delete(token_routes::revoke),
         )
-        // 列表也开给个人令牌读（0076）；写一条口径仍只给会话
+        // 列表也开给个人令牌读（0080）；写一条口径仍只给会话
         .route(
             "/kbs/{id}/mappings",
             get(mapping_routes::list).post(mapping_routes::create),
@@ -349,6 +350,10 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             get(ontology_routes::list_entity_instances),
         )
         .route(
+            "/kbs/{id}/ontology/entity-types/{type_id}/evidence",
+            get(ontology_routes::list_entity_instances_evidence),
+        )
+        .route(
             "/kbs/{id}/ontology/relation-types",
             post(ontology_routes::create_relation_type),
         )
@@ -356,6 +361,10 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             "/kbs/{id}/ontology/relation-types/{type_id}",
             patch(ontology_routes::update_relation_type)
                 .delete(ontology_routes::delete_relation_type),
+        )
+        .route(
+            "/kbs/{id}/ontology/relation-types/{type_id}/facts",
+            get(ontology_routes::list_relation_facts_evidence),
         )
         // 声明来晚了（#341）：谁的哪一端挂着两个以上开放值；补上声明后把账对一遍
         .route(
@@ -367,7 +376,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             post(ontology_routes::reconcile_relation_type),
         )
         // 上次算出来、还没人表态的那些（见 `ontology_proposals`）。刷新页面靠它，不必重跑模型
-        // 令牌也读得到；写令牌的拒绝与采纳（下面的 adopt）只留一条等人答的提议（0076）
+        // 令牌也读得到；写令牌的拒绝与采纳（下面的 adopt）只留一条等人答的提议（0080）
         .route(
             "/kbs/{id}/ontology/proposals",
             get(ontology_routes::stored_proposals).post(ontology_routes::decide_proposal),
@@ -449,7 +458,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             "/kbs/{id}/entities/{entity_id}",
             get(graph_routes::entity_detail).patch(graph_routes::update_entity),
         )
-        // 按 id 写两个实体之间的链接（0077）：单条、成批、整批撤回
+        // 按 id 写两个实体之间的链接（0081）：单条、成批、整批撤回
         .route(
             "/kbs/{id}/entities/{entity_id}/links",
             post(link_routes::link_entity),
@@ -557,12 +566,12 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             "/kbs/{id}/review/agent/{decision_id}",
             post(review_routes::agent_answer),
         )
-        // 令牌提议怎么回答治理的一笔（0076）：只收令牌、只留提议；上面那条照旧只收会话
+        // 令牌提议怎么回答治理的一笔（0080）：只收令牌、只留提议；上面那条照旧只收会话
         .route(
             "/kbs/{id}/review/agent/{decision_id}/propose",
             post(review_routes::propose_governor),
         )
-        // 人答令牌 agent 的提议（0076）：单条与批量，只收会话
+        // 人答令牌 agent 的提议（0080）：单条与批量，只收会话
         .route(
             "/kbs/{id}/review/agent-proposals",
             post(review_routes::agent_proposal_answers),
@@ -571,7 +580,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             "/kbs/{id}/review/agent-proposals/{proposal_id}",
             post(review_routes::agent_proposal_answer),
         )
-        // 把令牌的一批做出的合并整批撤回（0076）：编辑者的写令牌与登录的编辑者都能调
+        // 把令牌的一批做出的合并整批撤回（0080）：编辑者的写令牌与登录的编辑者都能调
         .route(
             "/kbs/{id}/review/agent-batches/{batch_id}/revert",
             post(review_routes::agent_batch_revert),
@@ -585,7 +594,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             "/kbs/{id}/review/pending/{pending_id}",
             post(review_routes::decide_pending),
         )
-        // 令牌提议对一条等点头的事实点头或摇头（0076）：只收令牌、只留提议；点头的那条
+        // 令牌提议对一条等点头的事实点头或摇头（0080）：只收令牌、只留提议；点头的那条
         // 路由照旧只收会话
         .route(
             "/kbs/{id}/review/pending/{pending_id}/propose",
@@ -612,7 +621,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             post(review_routes::decide_alignment_rule),
         )
         // 语义层映射的表态（0011）。跟消解审核并排——都是「引擎提议、人裁决」。
-        // 写令牌也能定，直接落地、过限速（0076）；下面的一致性检查与物化推导同样
+        // 写令牌也能定，直接落地、过限速（0080）；下面的一致性检查与物化推导同样
         .route(
             "/kbs/{id}/review/mappings/{mapping_id}",
             post(review_routes::decide_mapping),
@@ -627,7 +636,7 @@ pub fn router(state: AppState, cfg: &AppConfig) -> Router {
             "/kbs/{id}/review/violations/{violation_id}",
             post(review_routes::decide_violation),
         )
-        // 写令牌也能调，但只留一条等人答的提议（0076）
+        // 写令牌也能调，但只留一条等人答的提议（0080）
         .route(
             "/kbs/{id}/review/defects/{defect_id}",
             post(review_routes::decide_defect),
@@ -769,7 +778,7 @@ mod review_token_batch_tests;
 #[cfg(test)]
 mod review_token_guard_tests;
 
-// Review 其余各档的令牌写入（0076）：一档一个测试模块，共用的夹具在 support 里
+// Review 其余各档的令牌写入（0080）：一档一个测试模块，共用的夹具在 support 里
 #[cfg(test)]
 mod review_token_write_support;
 
@@ -794,7 +803,7 @@ mod review_token_alignment_tests;
 #[cfg(test)]
 mod review_token_mapping_tests;
 
-// 直接落地的另外两行（0076）：一致性检查与物化推导、类别词的决定
+// 直接落地的另外两行（0080）：一致性检查与物化推导、类别词的决定
 #[cfg(test)]
 mod review_token_run_tests;
 
@@ -804,17 +813,20 @@ mod review_token_kind_word_tests;
 #[cfg(test)]
 mod review_token_ontology_tests;
 
-// 令牌自己的两个入口（0076）：等点头的事实、治理的一笔
+// 令牌自己的两个入口（0080）：等点头的事实、治理的一笔
 #[cfg(test)]
 mod review_token_pending_tests;
 
 #[cfg(test)]
 mod review_token_governor_tests;
 
-// 开着的提议挂在各档的条目上、左栏的数、Agent History 说出目标（0076）
+// 开着的提议挂在各档的条目上、左栏的数、Agent History 说出目标（0080）
 #[cfg(test)]
 mod review_item_proposals_tests;
 
-// 整张裁定表一行一行走过 REST 与 MCP：结果、拒绝、提议、批准、署名（0076）
+// 整张裁定表一行一行走过 REST 与 MCP：结果、拒绝、提议、批准、署名（0080）
 #[cfg(test)]
 mod review_token_table_tests;
+
+#[cfg(test)]
+mod read_timeout_tests;

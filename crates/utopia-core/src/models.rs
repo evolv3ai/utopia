@@ -102,9 +102,10 @@ pub struct Document {
     /// 服务端边抽取边填；`time_context_at` 是最近一次写下它的时刻
     pub time_context: Option<serde_json::Value>,
     pub time_context_at: Option<DateTime<Utc>>,
-    /// 图谱抽取状态：none → queued → extracting → done | failed
+    /// 图谱抽取状态：none → queued → extracting → done | failed。一次失败之后还会重试的
+    /// 回到 queued；failed 表示不会再跑了（#1581）
     pub graph_status: String,
-    /// 抽取失败原因（失败时才有）。与 error 分列——那列归解析管道，
+    /// 抽取失败原因：failed 时，以及失败后排着重试的 queued 时才有。与 error 分列——那列归解析管道，
     /// set_status 会清空它，两者共用一列会互相抹掉。
     pub graph_error: Option<String>,
     pub text_len: i32,
@@ -447,7 +448,7 @@ pub struct AuditEventView {
     pub actor_id: Option<Uuid>,
     pub actor_name: Option<String>,
     pub created_at: DateTime<Utc>,
-    /// 经个人令牌做的动作才有（0076 决定 8）：detail 里记下的那一枚。三个字段都是
+    /// 经个人令牌做的动作才有（0080 决定 8）：detail 里记下的那一枚。三个字段都是
     /// 「有才序列化」——别的事件、以及共用这个结构的决策台账，形状原样不动。
     /// 不选这几列的查询读到的是 None（`sqlx(default)`）
     #[sqlx(default)]
@@ -462,12 +463,12 @@ pub struct AuditEventView {
     #[sqlx(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declared_client: Option<String>,
-    /// 成批调用的号（0076）：令牌的一次批量里每一笔的 detail 都带着服务端发的 `batch_id`。
+    /// 成批调用的号（0080）：令牌的一次批量里每一笔的 detail 都带着服务端发的 `batch_id`。
     /// 同样「有才序列化」——不是批里的一笔，形状原样不动
     #[sqlx(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub batch_id: Option<String>,
-    /// 人答令牌提议的那一行（批准时人自己的决定行、拒绝、过时关闭）才有（0076 决定 8）：
+    /// 人答令牌提议的那一行（批准时人自己的决定行、拒绝、过时关闭）才有（0080 决定 8）：
     /// 提议它的令牌在提议那一刻叫什么，读的时候从 detail 的 `agent_proposal` 指着的台账行
     /// 取。存下的 detail 不动，actor 仍是答的这个人。同样「有才序列化」
     #[sqlx(default)]
@@ -628,6 +629,36 @@ pub struct EntityInstance {
     pub fact_count: i64,
 }
 
+/// 本体编辑器实例溯源：一个实例的几条事实（紧凑行）。证据不在这里——
+/// 由 [`crate::models::EvidenceView`] 按事实 id 批量另取，一次请求带一页。
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct InstanceFact {
+    /// 所属实例。组装响应时分组用，不随行发出去
+    pub entity_id: Uuid,
+    /// 主语实例的名字。关系/属性面板（facts_by_predicate）才填；
+    /// 类面板（instance_facts）主语就是页面上的实例，为 NULL
+    #[sqlx(default)]
+    pub subject_name: Option<String>,
+    pub id: Uuid,
+    /// out = 该实例为主语；in = 为宾语
+    pub direction: String,
+    pub predicate_key: Option<String>,
+    pub predicate_label: Option<String>,
+    /// 对端实体；属性事实没有对端时为 None
+    pub other_id: Option<Uuid>,
+    pub other_name: Option<String>,
+    pub other_type: Option<String>,
+    /// 字面值宾语（属性事实）：{"value":…,"unit":…} 或 {"summary":…}
+    pub object_value: Option<serde_json::Value>,
+    /// 读出来的区间（0022），与实体面板同一口径
+    pub holds_from: Option<DateTime<Utc>>,
+    pub holds_to: Option<DateTime<Utc>>,
+    pub confidence: f32,
+    pub evidence_count: i64,
+    /// 修正行：区间闭合来自引擎对账/人工裁决而非抽取原文
+    pub corrected: bool,
+}
+
 /// 本体编辑器视图：类型 + 使用量（删除保护与 UX 提示用）。
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct EntityTypeView {
@@ -685,6 +716,8 @@ pub struct RelationTypeView {
     /// attribute 专用：text | number | date | bool
     pub datatype: Option<String>,
     pub unit: Option<String>,
+    /// 属性的显示方式（0077）：`{}` = 没有；只有面板读它
+    pub display: serde_json::Value,
     pub usage: i64,
 }
 
@@ -1092,13 +1125,13 @@ pub struct ReviewItem {
     pub right: ReviewSide,
     /// agent 的建议，没有就是 None
     pub proposal: Option<ReviewProposal>,
-    /// 令牌 agent 在这一对上留下的、还开着的提议（0076）：队列合并的提议指着这条审核行，
+    /// 令牌 agent 在这一对上留下的、还开着的提议（0080）：队列合并的提议指着这条审核行，
     /// 手动合并的提议指着这两个实体。**没有就不出这个键**——别的行与从前一个字节不差
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_proposal: Option<AgentProposalView>,
 }
 
-/// 令牌 agent 的一条开着的提议，挂在它指着的那张卡片上（0076）。`reason` 是稳定的 code
+/// 令牌 agent 的一条开着的提议，挂在它指着的那张卡片上（0080）。`reason` 是稳定的 code
 /// （闸门的理由，或只能提议的理由），措辞归界面；`token_name` 是提议那一刻存下的名字，
 /// `owner_name` 为空 = 账号已移除
 #[derive(Debug, Clone, Serialize)]
@@ -1117,7 +1150,7 @@ pub struct AgentProposalView {
     pub action: Option<String>,
 }
 
-/// 一次合并是哪枚令牌做的（0076）：台账上那一行落地的合并。合并日志的 `merged_by_name`
+/// 一次合并是哪枚令牌做的（0080）：台账上那一行落地的合并。合并日志的 `merged_by_name`
 /// 仍是令牌的主人——有了这一项，界面才写得出「主人 via 令牌名」，而不是把它当成主人亲手合的
 #[derive(Debug, Clone, Serialize)]
 pub struct MergeAgentView {
@@ -1137,11 +1170,11 @@ pub struct MergeLogView {
     pub reason: Option<String>,
     pub created_at: DateTime<Utc>,
     pub reverted_at: Option<DateTime<Utc>>,
-    /// 令牌 agent 做的合并才有（0076）；别的行不出这个键
+    /// 令牌 agent 做的合并才有（0080）；别的行不出这个键
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<MergeAgentView>,
-    /// 令牌想撤这次合并、还等着人答的提议（0076）；没有就不出这个键
+    /// 令牌想撤这次合并、还等着人答的提议（0080）；没有就不出这个键
     #[sqlx(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_proposal: Option<AgentProposalView>,
@@ -1650,7 +1683,7 @@ pub struct ReviewCounts {
     pub agent_running: bool,
     /// 等 agent 看的对：等人的重复对里还没有建议的
     pub agent_queue: i64,
-    /// 令牌 agent 留下、还等着人答的提议（0076）。Agent 一档的徽标把它加在 `agent` 旁边。
+    /// 令牌 agent 留下、还等着人答的提议（0080）。Agent 一档的徽标把它加在 `agent` 旁边。
     /// **零的时候不出这个键**：没有令牌提议的库，这份计数与从前一个键不差
     #[serde(skip_serializing_if = "is_zero")]
     pub agent_token_proposals: i64,

@@ -22,7 +22,7 @@ pub async fn resolve_review_conflict(
 }
 
 impl ConflictDecision<'_> {
-    /// 人批准令牌 agent 的一条提议时走的入口（0076）：与 [`resolve_review_conflict`] 是同一个
+    /// 人批准令牌 agent 的一条提议时走的入口（0080）：与 [`resolve_review_conflict`] 是同一个
     /// 事务、同一个 actor（这个人），只在 `conflict.*` 审计行的 detail 里多写一个
     /// `agent_proposal`，指着那条提议——这次裁决是这个人的，也看得出是从哪条提议来的。
     /// `proposal` 为 `None` 时与 `resolve_review_conflict` 逐字相同。

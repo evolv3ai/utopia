@@ -197,7 +197,7 @@ function DuplicateCard({
             )}
           </Chip>
         )}
-        {/* 令牌 agent 的提议（0076）：它想合这一对，被闸门留下了。答在 Agent 一档；
+        {/* 令牌 agent 的提议（0080）：它想合这一对，被闸门留下了。答在 Agent 一档；
             在这张卡上直接点 Merge 是人自己的决定，提议随之过时 */}
         {item.agent_proposal && <AgentProposalChip proposal={item.agent_proposal} />}
         {reasonCode !== "namesake" && (
@@ -300,7 +300,7 @@ export function FactRow({
           “{fact.quote}”
         </p>
       )}
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={fact.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <Button variant="secondary" size="sm"
@@ -374,7 +374,7 @@ export function ConflictRow({
           {S.review.conflictReason[c.reason] ?? c.reason}
         </Status>
       </div>
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={c.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <Button variant="secondary" size="sm"
@@ -464,7 +464,7 @@ export function UnconfirmedRow({
           “{fact.quote}”
         </p>
       )}
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={fact.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <Input size="sm" className="u-num w-28 text-center"
@@ -511,7 +511,7 @@ function MergeRow({
           <span className="text-ink">{merge.target_name}</span>
         </div>
         <div className="text-small text-ink-2 truncate">
-          {/* 令牌 agent 的合并写「主人 via 令牌名」，不写成主人自己合的（0076） */}
+          {/* 令牌 agent 的合并写「主人 via 令牌名」，不写成主人自己合的（0080） */}
           <MergeActor merge={merge} />
           {" · "}
           {localDate(merge.created_at)}
@@ -633,7 +633,7 @@ export function AgentRow({
           ))}
         </ul>
       )}
-      {/* 令牌 agent 提的、对这一笔的回答（0076）：答在这一档里令牌自己的那一行 */}
+      {/* 令牌 agent 提的、对这一笔的回答（0080）：答在这一档里令牌自己的那一行 */}
       <AgentProposalChips proposals={d.agent_proposals} />
       <div className="mt-2 flex items-center gap-2">
         <span className="text-fine text-ink-2">
@@ -800,7 +800,7 @@ export function ErrataRow({
         </div>
       )}
       {item.detail && <div className="mt-1 text-small text-warn">{S.review.errataHeld(item.detail)}</div>}
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={item.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <Button size="sm" disabled={busy} onClick={() => onDecide(true)}>
@@ -841,7 +841,7 @@ export function AlignmentRuleRow({
           ))}
         </div>
       )}
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={item.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <Button size="sm" disabled={busy} onClick={() => onDecide(true)}>
@@ -918,7 +918,7 @@ export function AlignmentPhraseRow({
           {S.review.alignmentTooMany(item.votes?.candidates ?? 0)}
         </div>
       )}
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={item.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <SearchSelect
@@ -1096,7 +1096,7 @@ export function DefectRow({
           ))}
         </div>
       )}
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={d.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <Button variant="secondary" size="sm"
@@ -1190,7 +1190,7 @@ export function ViolationRow({
           </div>
         ))}
       </div>
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={v.agent_proposals} />
       <div className={CARD_ACTIONS}>
         <Button variant="secondary" size="sm"
@@ -1271,7 +1271,7 @@ function ContradictionRow({
         </div>
       </div>
       <p className="mt-2 text-small text-ink-2">{hint}</p>
-      {/* 令牌 agent 在这一条上开着的提议（0076）：答在 Agent 一档；没有就什么都不渲染 */}
+      {/* 令牌 agent 在这一条上开着的提议（0080）：答在 Agent 一档；没有就什么都不渲染 */}
       <AgentProposalChips proposals={v.agent_proposals} />
       <div className={CARD_ACTIONS}>
         {/* 不用日期选择器：它逼人给出一个日，而「那年结束的」正是这里常见的答案。
@@ -1397,7 +1397,7 @@ const PAGE_SIZE: Record<Paged, number> = {
   agent: 20,
 };
 
-/** 左栏 Agent 的徽标：治理 agent 等人回答的建议，加上令牌 agent 开着的提议（0076）。
+/** 左栏 Agent 的徽标：治理 agent 等人回答的建议，加上令牌 agent 开着的提议（0080）。
  *  后一个数只在有开着的提议时才在回答里，没有就是零 */
 export function agentRailCount(
   counts: Pick<ReviewCounts, "agent" | "agent_token_proposals"> | undefined,
@@ -1433,7 +1433,7 @@ export function Review() {
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [batchWhy, setBatchWhy] = useState("");
   useEffect(() => setPicked(new Set()), [page, sel, types]);
-  // Agent 一档里勾着的提议（0076）：同样按页清
+  // Agent 一档里勾着的提议（0080）：同样按页清
   const [pickedProposals, setPickedProposals] = useState<Set<string>>(() => new Set());
   useEffect(() => setPickedProposals(new Set()), [page, sel]);
 
@@ -1509,7 +1509,7 @@ export function Review() {
     onError: (e) => toast.error((e as Error).message),
     onSettled: invalidate,
   });
-  // 答令牌 agent 的一条提议（0076）：批准跑的是人自己的合并或撤回，记在这个人名下。
+  // 答令牌 agent 的一条提议（0080）：批准跑的是人自己的合并或撤回，记在这个人名下。
   // 回来之后整档重取——那一行带着它的新状态回来，按钮随之消失
   const proposalAnswer = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "approve" | "decline" }) =>
@@ -1745,7 +1745,7 @@ export function Review() {
     enabled: !!kb && queueSel === "alignment",
   });
   const asMerges = () => rows as MergeLog[];
-  // 这一档是两种行：治理 agent 的一笔，和令牌 agent 台账的行（0076），靠 source 分
+  // 这一档是两种行：治理 agent 的一笔，和令牌 agent 台账的行（0080），靠 source 分
   const asAgent = () => rows as AgentQueueRow[];
   // 这一页上还开着的令牌提议：能勾、能答的就是它们
   const openProposals = () =>
@@ -1873,7 +1873,7 @@ export function Review() {
           >
             {S.review.railErrata}
           </RailItem>
-          {/* agent 的队列（0025）：徽标是等人回答的建议数，加上令牌 agent 开着的提议（0076） */}
+          {/* agent 的队列（0025）：徽标是等人回答的建议数，加上令牌 agent 开着的提议（0080） */}
           <RailItem
             active={active === "agent"}
             count={counts.agent}
@@ -2344,7 +2344,7 @@ export function Review() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {/* 令牌提议的批量回答（0076）：勾这一页上开着的，一个请求答完。
+                    {/* 令牌提议的批量回答（0080）：勾这一页上开着的，一个请求答完。
                         只有答得了的人（Editor 以上）、并且这一页上有开着的提议时才出现 */}
                     {canDecidePending && openProposals().length > 0 && (
                       <div className="flex flex-wrap items-center gap-3">

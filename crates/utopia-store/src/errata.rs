@@ -757,7 +757,7 @@ pub async fn held(pool: &PgPool, kb_id: Uuid, limit: i64, offset: i64) -> AppRes
     .await?)
 }
 
-/// [`held`] 翻到底一共多少行（0076：列表响应里的 `total`），内连接文档照列表
+/// [`held`] 翻到底一共多少行（0080：列表响应里的 `total`），内连接文档照列表
 pub async fn held_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar(
         "SELECT count(*)

@@ -654,7 +654,7 @@ export function KbActivity({ kbId }: { kbId: string }) {
                 </span>
                 <span className="min-w-0 truncate">
                   <span className="text-ink">
-                    {/* 经令牌做的（0076）：「主人 via 令牌名」。别的行原样 */}
+                    {/* 经令牌做的（0080）：「主人 via 令牌名」。别的行原样 */}
                     {e.token_name
                       ? viaToken(e.actor_name, e.token_name)
                       : (e.actor_name ??
@@ -677,7 +677,7 @@ export function KbActivity({ kbId }: { kbId: string }) {
                       “{auditDetailName(e)}”
                     </span>
                   )}
-                  {/* 人答令牌提议的那一行（批准、拒绝、过时关闭，0076 决定 8）：actor 照旧是这个人，
+                  {/* 人答令牌提议的那一行（批准、拒绝、过时关闭，0080 决定 8）：actor 照旧是这个人，
                       动作之后另写提议它的是谁——「主人 via 令牌名」，名字是提议那一刻存下的 */}
                   {!e.token_name && e.proposed_by_token && (
                     <span className="text-ink-2">
@@ -685,7 +685,7 @@ export function KbActivity({ kbId }: { kbId: string }) {
                       {S.kbset.auditProposedBy(viaToken(e.proposed_by_owner, e.proposed_by_token))}
                     </span>
                   )}
-                  {/* 令牌成批调用的一笔（0076）：带上那一批的短标签，与 Agent 一档同一个写法 */}
+                  {/* 令牌成批调用的一笔（0080）：带上那一批的短标签，与 Agent 一档同一个写法 */}
                   {e.token_name && e.batch_id && (
                     <span className="u-num text-fine text-ink-2" title={e.batch_id}>
                       {" · "}

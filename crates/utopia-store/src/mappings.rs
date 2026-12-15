@@ -154,7 +154,7 @@ pub async fn proposed(
     .await?)
 }
 
-/// [`proposed`] 翻到底一共多少行（0076：列表响应里的 `total`），内连接概念实体照列表
+/// [`proposed`] 翻到底一共多少行（0080：列表响应里的 `total`），内连接概念实体照列表
 pub async fn proposed_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar(
         "SELECT count(*)
@@ -200,7 +200,7 @@ pub async fn decide(
     decide_on(&mut conn, kb_id, mapping_id, status, actor).await
 }
 
-/// [`decide`] 的那一句，跑在调用方的连接上（0076）：令牌的映射决定要和它的台账行、审计行
+/// [`decide`] 的那一句，跑在调用方的连接上（0080）：令牌的映射决定要和它的台账行、审计行
 /// 一起提交、一起回滚（`token_agent_actions::decide_mapping`），所以改状态的这一句得能进
 /// 别人的事务。人的那条路仍走 [`decide`]，签名与行为都不变
 pub async fn decide_on(

@@ -173,15 +173,15 @@ export interface AuditEvent {
   actor_id: string | null;
   actor_name: string | null;
   created_at: string;
-  /** 经个人令牌做的动作才有（0076）：是哪一枚 */
+  /** 经个人令牌做的动作才有（0080）：是哪一枚 */
   token_id?: string;
   /** 动作那一刻令牌叫什么（存下的快照，令牌改名、撤销都不动它） */
   token_name?: string;
   /** 调用方**自己报的** User-Agent，只在带令牌的行上有。是声明，不是验证过的身份 */
   declared_client?: string;
-  /** 令牌成批调用的一笔才有（0076）：服务端发的那一批的号 */
+  /** 令牌成批调用的一笔才有（0080）：服务端发的那一批的号 */
   batch_id?: string;
-  /** 人答令牌提议的那一行才有（批准、拒绝、过时关闭，0076 决定 8）：提议它的令牌在提议
+  /** 人答令牌提议的那一行才有（批准、拒绝、过时关闭，0080 决定 8）：提议它的令牌在提议
    *  那一刻的名字快照。actor 仍是答的这个人 */
   proposed_by_token?: string;
   /** 那枚令牌的主人；账号已移除时没有 */
@@ -621,7 +621,7 @@ export interface ReviewCounts {
   agent_running: boolean;
   /** 还没轮到 agent 看的对 */
   agent_queue: number;
-  /** 令牌 agent 开着、等人答的提议（0076）。**有才出现**：左栏 Agent 的徽标把它加在 `agent` 上 */
+  /** 令牌 agent 开着、等人答的提议（0080）。**有才出现**：左栏 Agent 的徽标把它加在 `agent` 上 */
   agent_token_proposals?: number;
 }
 
@@ -702,11 +702,11 @@ export interface ReviewItem {
   left: ReviewSide;
   right: ReviewSide;
   proposal: ReviewProposal | null;
-  /** 令牌 agent 在这一对上留下的、还开着的提议（0076）；没有就没有这个键 */
+  /** 令牌 agent 在这一对上留下的、还开着的提议（0080）；没有就没有这个键 */
   agent_proposal?: AgentProposal;
 }
 
-/** 令牌 agent 的一条开着的提议，挂在它指着的卡片上（0076）。`reason` 是稳定的 code，
+/** 令牌 agent 的一条开着的提议，挂在它指着的卡片上（0080）。`reason` 是稳定的 code，
  *  措辞在 i18n；`token_name` 是提议那一刻的名字，`owner_name` 为 null = 账号已移除 */
 export interface AgentProposal {
   id: string;
@@ -721,7 +721,7 @@ export interface AgentProposal {
   action?: string;
 }
 
-/** 一次合并是哪枚令牌做的（0076）。有它，合并历史写「主人 via 令牌名」 */
+/** 一次合并是哪枚令牌做的（0080）。有它，合并历史写「主人 via 令牌名」 */
 export interface MergeAgent {
   action_id: string;
   owner_name: string | null;
@@ -757,11 +757,11 @@ export interface AgentDecision {
   decided_by_name: string | null;
   left: string | null;
   right: string | null;
-  /** 令牌 agent 在这一条上开着的提议（0076），最早提的在前；没有就没有这个键 */
+  /** 令牌 agent 在这一条上开着的提议（0080），最早提的在前；没有就没有这个键 */
   agent_proposals?: AgentProposal[];
 }
 
-/** 令牌 agent 台账的一行（0076）：某个人的一枚令牌对 Review 做的一个动作。
+/** 令牌 agent 台账的一行（0080）：某个人的一枚令牌对 Review 做的一个动作。
  *  `token_name` 是动作那一刻存下的名字；`owner_name` 为 null = 账号已移除 */
 export interface TokenAgentAction {
   source: "token";
@@ -886,7 +886,7 @@ export interface AxiomViolation {
   /** 环上的每一条事实（按顺序），或互斥组里的每一条（按 id）；自环与签名为空。
    *  撤事实要指名撤哪条（#202） */
   path: { id: string; text: string }[];
-  /** 令牌 agent 在这一条上开着的提议（0076），最早提的在前；没有就没有这个键 */
+  /** 令牌 agent 在这一条上开着的提议（0080），最早提的在前；没有就没有这个键 */
   agent_proposals?: AgentProposal[];
 }
 /** 本体自己的一处自相矛盾。**与 AxiomViolation 不是一回事**：那个说
@@ -914,7 +914,7 @@ export type AlignmentItem =
        *  两票不一致的条目两个都是 null */
       bound_to: string | null;
       direction: "forward" | "reverse" | null;
-      /** 令牌 agent 在这一条上开着的提议（0076）；没有就没有这个键 */
+      /** 令牌 agent 在这一条上开着的提议（0080）；没有就没有这个键 */
       agent_proposals?: AgentProposal[];
     }
   | {
@@ -943,7 +943,7 @@ export type AlignmentItem =
       examples: string[];
       votes: { agent?: { property: string; reading: string | null } | null } | null;
       decided_at: string;
-      /** 令牌 agent 在这一条上开着的提议（0076）；没有就没有这个键 */
+      /** 令牌 agent 在这一条上开着的提议（0080）；没有就没有这个键 */
       agent_proposals?: AgentProposal[];
     };
 /** 勘误 agent 被闸门拦下的一笔（0044 决定 7）：它想撤、改或加什么，凭哪句原话，为什么留给人 */
@@ -962,7 +962,7 @@ export interface ErrataItem {
   /** 闸门的理由：`derived 2` / `answered 1` / `contradiction CEO of`（0027 的写法） */
   detail: string | null;
   created_at: string;
-  /** 令牌 agent 在这一条上开着的提议（0076），最早提的在前；没有就没有这个键 */
+  /** 令牌 agent 在这一条上开着的提议（0080），最早提的在前；没有就没有这个键 */
   agent_proposals?: AgentProposal[];
 }
 export interface AlignmentVote {
@@ -993,7 +993,7 @@ export interface OntologyDefect {
   path_labels: string[];
   detected_at: string;
   detail: DefectDetail;
-  /** 令牌 agent 在这一条上开着的提议（0076），最早提的在前；没有就没有这个键 */
+  /** 令牌 agent 在这一条上开着的提议（0080），最早提的在前；没有就没有这个键 */
   agent_proposals?: AgentProposal[];
 }
 /** rules_disagree 独有：哪两条规则、撞在哪条公理上、几对、几个例子 */
@@ -1019,7 +1019,7 @@ export interface FactReviewItem {
   confidence: number;
   evidence_count: number;
   quote: string | null;
-  /** 令牌 agent 在这一条上开着的提议（0076），最早提的在前；没有就没有这个键 */
+  /** 令牌 agent 在这一条上开着的提议（0080），最早提的在前；没有就没有这个键 */
   agent_proposals?: AgentProposal[];
 }
 
@@ -1052,7 +1052,7 @@ export interface PendingFactItem {
   /** 经 MCP 记进来时，那个 agent 的令牌名；网页端对话里为空 */
   proposed_token_name: string | null;
   created_at: string;
-  /** 令牌 agent 在这一条上开着的提议（0076），最早提的在前；没有就没有这个键 */
+  /** 令牌 agent 在这一条上开着的提议（0080），最早提的在前；没有就没有这个键 */
   agent_proposals?: AgentProposal[];
 }
 
@@ -1073,7 +1073,7 @@ export interface ConflictItem {
   new_valid_from: string | null;
   new_valid_from_precision: string | null;
   new_confidence: number;
-  /** 令牌 agent 在这一条上开着的提议（0076），最早提的在前；没有就没有这个键 */
+  /** 令牌 agent 在这一条上开着的提议（0080），最早提的在前；没有就没有这个键 */
   agent_proposals?: AgentProposal[];
 }
 
@@ -1152,9 +1152,9 @@ export interface MergeLog {
   reason: string | null;
   created_at: string;
   reverted_at: string | null;
-  /** 令牌 agent 做的合并才有（0076）。`merged_by_name` 仍是令牌的主人 */
+  /** 令牌 agent 做的合并才有（0080）。`merged_by_name` 仍是令牌的主人 */
   agent?: MergeAgent;
-  /** 令牌想撤这次合并、还等着人答的提议（0076） */
+  /** 令牌想撤这次合并、还等着人答的提议（0080） */
   agent_proposal?: AgentProposal;
 }
 
@@ -1358,6 +1358,30 @@ export interface OntologyRegressionCase {
   created_by_label: string | null;
 }
 
+/** 本体页实例溯源：一个实例的几条事实（紧凑行）。证据随行内嵌，见 [`Evidence`] */
+export interface InstanceFact {
+  id: string;
+  /** 主语实例的名字。关系/属性面板才填；类面板主语就是页面上的实例，为 null */
+  subject_name?: string | null;
+  /** out = 该实例为主语；in = 为宾语 */
+  direction: "out" | "in";
+  predicate_key: string | null;
+  predicate_label: string | null;
+  /** 对端实体；属性事实没有对端时为 null */
+  other_id: string | null;
+  other_name: string | null;
+  other_type: string | null;
+  /** 字面值宾语（属性事实）：{"value":…} 或 {"summary":…} */
+  object_value: Record<string, unknown> | null;
+  /** 读出来的区间（0022）：「此刻成立」按它判 */
+  holds_from: string | null;
+  holds_to: string | null;
+  confidence: number;
+  evidence_count: number;
+  /** 修正行：区间闭合来自引擎对账/人工裁决而非抽取原文 */
+  corrected: boolean;
+}
+
 export interface Evidence {
   /** 模型在这一块里实际用的谓词说法。本体外的谓词不落到关系上，界面显示的就是这里 */
   proposed_predicate: string | null;
@@ -1540,7 +1564,7 @@ export interface AgentProposalFields {
     }[];
     kind_words?: string[];
   };
-  /** 令牌 agent 在这条提案上开着的提议（0076）：想让人拒绝它或采纳它。只在有开着的
+  /** 令牌 agent 在这条提案上开着的提议（0080）：想让人拒绝它或采纳它。只在有开着的
       提议时才有这个键；答在 Review 的 Agent 一档 */
   agent_proposals?: AgentProposal[];
 }
@@ -1606,6 +1630,10 @@ export interface PlannedItem {
   disposition: "create" | "update" | "key_taken" | "aligned" | "superseded";
   functional?: boolean;
   conflict_with?: string | null;
+  /** 属性这一条的去向：**会建成什么**，或者**为什么不建**。
+   *  服务端的 `AttrNote` 序列化成 `{outcome, detail?}`——`detail` 只在 outcome
+   *  带得上一个原 IRI 时才有（降级的值域、用不了的值域） */
+  attr?: { outcome: string; detail?: string } | null;
 }
 
 /** 预览与落库返回同一个计划：点确认之后发生的事就是刚看过的事 */
@@ -1789,6 +1817,15 @@ export const api = {
   /** 失败任务回队列（#216）。库内一条、全局一条（管理员）；范围可按种类与失败时间收窄 */
   failedJobs: (kbId: string) =>
     request<{ failed: number }>(`/api/v1/kbs/${kbId}/jobs/failed`),
+  /** 这个库此刻还在跑/排着的任务 + 两侧对齐进度（任务18：本体页后台状态提示） */
+  activeJobs: (kbId: string) =>
+    request<{
+      active: { kind: string; status: string; locked_at: string | null }[];
+      bindings: {
+        kind_words: Record<string, number>;
+        phrases: Record<string, number>;
+      };
+    }>(`/api/v1/kbs/${kbId}/jobs/active`),
   requeueJobs: (
     kbId: string | null,
     body: { kind?: string; failed_since?: string } = {},
@@ -2454,6 +2491,29 @@ export const api = {
     }>(
       `/api/v1/kbs/${kbId}/ontology/entity-types/${typeId}/entities?page=${page}&per=${per}`,
     ),
+  /** 实例列表 + 每实例前几条事实 + 各事实第一条有效证据（本体页实例溯源）。
+   *  一次请求带回一页——展开哪一行都不用再逐条拉 */
+  typeEntityEvidence: (kbId: string, typeId: string, page: number, per = 12) =>
+    request<{
+      entities: {
+        id: string;
+        name: string;
+        fact_count: number;
+        facts: (InstanceFact & { evidence: Evidence | null })[];
+      }[];
+      total: number;
+    }>(
+      `/api/v1/kbs/${kbId}/ontology/entity-types/${typeId}/evidence?page=${page}&per=${per}`,
+    ),
+  /** 一条关系的实例页 + 各事实第一条有效证据（关系/属性面板实例溯源）。
+   *  属性与关系同表：关系返回主语→宾语对，属性返回主语→值 */
+  relationFactsEvidence: (kbId: string, typeId: string, page: number, per = 12) =>
+    request<{
+      facts: (InstanceFact & { evidence: Evidence | null })[];
+      total: number;
+    }>(
+      `/api/v1/kbs/${kbId}/ontology/relation-types/${typeId}/facts?page=${page}&per=${per}`,
+    ),
   createRelationType: (kbId: string, body: Record<string, unknown>) =>
     request<{ id: string }>(`/api/v1/kbs/${kbId}/ontology/relation-types`, {
       method: "POST",
@@ -2691,7 +2751,7 @@ export const api = {
       queue: ReviewQueue;
       /** 只有当前这一档的一页。类型按档不同，调用处按 queue 收窄 */
       items: unknown[];
-      /** 这一档的列表翻到底一共多少行（0076）。`counts` 里同名的键是徽标，三档上与它不等 */
+      /** 这一档的列表翻到底一共多少行（0080）。`counts` 里同名的键是徽标，三档上与它不等 */
       total: number;
     }>(
       `/api/v1/kbs/${kbId}/review?queue=${queue}&limit=${limit}&offset=${offset}&types=${types}`,
@@ -2908,7 +2968,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ action, rationale: rationale || null }),
     }),
-  /** 答令牌 agent 的一条提议（0076）。只有登录的人能答；批准跑的是人自己的合并或撤回，
+  /** 答令牌 agent 的一条提议（0080）。只有登录的人能答；批准跑的是人自己的合并或撤回，
    *  目标已经没法裁时回 `superseded`，什么都不做 */
   answerAgentProposal: (kbId: string, proposalId: string, action: "approve" | "decline") =>
     request<{ ok: boolean; state: ProposalAnswerState; merge_id?: string }>(

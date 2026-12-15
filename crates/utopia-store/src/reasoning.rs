@@ -2802,7 +2802,7 @@ pub async fn open_defects(
     .await?)
 }
 
-/// [`open_defects`] 翻到底一共多少行（0076：列表响应里的 `total`）。列表只有左连接，
+/// [`open_defects`] 翻到底一共多少行（0080：列表响应里的 `total`）。列表只有左连接，
 /// 一行缺陷就是一行
 pub async fn open_defects_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar(
@@ -2813,7 +2813,7 @@ pub async fn open_defects_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     .await?)
 }
 
-/// [`open_violations`] 翻到底一共多少行（0076：列表响应里的 `total`）。列表把两条事实各连
+/// [`open_violations`] 翻到底一共多少行（0080：列表响应里的 `total`）。列表把两条事实各连
 /// 一次三元组（事实在这个库里、主语实体还在）再连一次左事实；这里连的是同样的表、同样的
 /// 条件，所以哪一边的事实或主语不在了，列表不列，这里也不数
 pub async fn open_violations_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
