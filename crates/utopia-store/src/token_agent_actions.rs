@@ -1,4 +1,4 @@
-//! 令牌 agent 的台账与它在 Review 里的写入：分开一对、合并、撤回合并（0076）。
+//! 令牌 agent 的台账与它在 Review 里的写入：分开一对、合并、撤回合并（0080）。
 //!
 //! 令牌以发它的人的身份行事（0014 决定 1），所以审核行的 `decided_by`、台账的 actor
 //! 都还是这个人。多出来的三样东西让这一笔认得出不是人亲手做的：
@@ -9,10 +9,10 @@
 //!
 //! **三样与审核行的状态在同一个事务里提交。** 人的裁决路径（`resolution::decide_review`
 //! 加路由层的 `audit::record`）是先读后写、没有状态守卫，台账尽力而为；那条路原样不动。
-//! 这里不能照抄：归属是这一次写入的一部分，不是事后补的一笔（0076 决定 8）——读不到
+//! 这里不能照抄：归属是这一次写入的一部分，不是事后补的一笔（0080 决定 8）——读不到
 //! 令牌的名字、写不进台账，这一对就还是 pending。
 //!
-//! **令牌的决定不是人的先例**（0076 决定 9）：这里不调 `governance::answer_open`、
+//! **令牌的决定不是人的先例**（0080 决定 9）：这里不调 `governance::answer_open`、
 //! `governance::supersede_siblings`，也不排 `govern` 任务。这一对上开着的治理建议
 //! 原样留着，等人答。
 //!
@@ -29,7 +29,7 @@
 //! - 闸门留下、或者这枚令牌的熔断器跳了（`TokenWrite::breaker`）：**什么都不动**，只在
 //!   台账里留一条开着的提议（`held` / `proposed`，`gate_reason` 说为什么）加一条
 //!   `agent.proposal` 审计行，等人在 Review 里答。同一个库、同一种操作、同一个目标只有
-//!   一条开着的提议（0129 的部分唯一索引）：重复调用拿回已有的那一条，`existing` 为 true
+//!   一条开着的提议（0133 的部分唯一索引）：重复调用拿回已有的那一条，`existing` 为 true
 //! - 撤回（[`revert_merge`]）：台账上是令牌 agent 做的合并，直接撤；人或治理 agent 做的
 //!   合并，只留提议——令牌因此碰不到治理的保险丝
 //! - 限速与熔断器从台账算：[`finalized_since`]（这枚令牌在这个库里最近落地了多少笔）
@@ -134,7 +134,7 @@ pub async fn keep_duplicate_pair(
     keep_duplicate_pair_in_batch(pool, kb_id, review_id, owner_id, token_id, rationale, None).await
 }
 
-/// [`keep_duplicate_pair`]，外加这一笔属于哪一批（0076：成批调用的号由服务端发，批里
+/// [`keep_duplicate_pair`]，外加这一笔属于哪一批（0080：成批调用的号由服务端发，批里
 /// 每一笔的台账行与审计行都带着它）。`batch_id` 为 None 就是单笔：台账行的 `batch_id`
 /// 为空，审计 detail 里没有这个键，与从前一个键不差。检查、事务、错误都是上面那一套——
 /// 成批的一笔拿不到单笔拿不到的东西
@@ -148,7 +148,7 @@ pub async fn keep_duplicate_pair_in_batch(
     batch_id: Option<Uuid>,
 ) -> AppResult<TokenAgentAction> {
     let rationale = rationale.map(str::trim).filter(|s| !s.is_empty());
-    // 裁定表在闸门那边（0076 决定 5）；分开没有闸门，所以不带 hold。表要是哪天把这一行
+    // 裁定表在闸门那边（0080 决定 5）；分开没有闸门，所以不带 hold。表要是哪天把这一行
     // 改成了别的，这里拒绝落地，而不是照旧写一行 applied
     let outcome = agent_policy(AgentOperation::Keep, None);
     if outcome != AgentOutcome::Applied {
@@ -339,7 +339,7 @@ struct NewRow<'a> {
 }
 
 /// 写一行台账。`None` = 没写进去：同一个库、同一种操作、同一个目标已经有一条开着的
-/// 提议（0129 的部分唯一索引）。落地的行不在那个索引里，永远写得进去。
+/// 提议（0133 的部分唯一索引）。落地的行不在那个索引里，永远写得进去。
 ///
 /// `ON CONFLICT DO NOTHING` 遇到另一个还没提交的同键插入会等它：它提交了，这里零行；
 /// 它回滚了，这里照常插入。所以同时到的两个调用正好留下一行
@@ -494,7 +494,7 @@ async fn land_proposal(
     )))
 }
 
-// ───────────────────── Review 其余各档：提议与落地的行（0076） ─────────────────────
+// ───────────────────── Review 其余各档：提议与落地的行（0080） ─────────────────────
 //
 // 合并之外的操作没有闸门，裁定表给它们的不是「只能提议」就是「直接落地」。两种都只在
 // 台账里留一行，行里是哪种操作、对着什么、请求带了什么，由调用方（`review_ops`）说：
@@ -503,7 +503,7 @@ async fn land_proposal(
 
 /// 一条提议或一行落地记录里，随操作不同的那几样。`target_key` 是「同一个目标」的文本
 /// 钥匙（多数操作就是目标行的 id；本体提案是 `section:key`，类别词是规整后的词，
-/// 一致性检查与推理是库的 id）。`payload` 的键见 ADR 0076：`request`、`target_label`、
+/// 一致性检查与推理是库的 id）。`payload` 的键见 ADR 0080：`request`、`target_label`、
 /// `action`、`why`、`fingerprint`
 #[derive(Debug, Clone)]
 pub struct Proposal<'a> {
@@ -583,7 +583,7 @@ pub fn token_audit_detail(
     detail
 }
 
-// ───────────────────── 直接落地的两种决定：映射与类别词（0076） ─────────────────────
+// ───────────────────── 直接落地的两种决定：映射与类别词（0080） ─────────────────────
 //
 // 裁定表里这两行是「直接落地」。变更、台账行（`applied`）在同一个事务里：读不到令牌的
 // 名字、写不进台账，变更也不留下。限速不在这里问——那是调用方（`review_ops::guard`）在
@@ -871,7 +871,7 @@ async fn merge_duplicate_pair_once(
     let (target_id, source_id) =
         crate::resolution::merge_direction(pool, left_id, right_id).await?;
 
-    // **先问闸门**（0076：没有不过闸门的令牌合并），再问裁定表
+    // **先问闸门**（0080：没有不过闸门的令牌合并），再问裁定表
     let hold = hold_for_token_merge(pool, w.kb_id, left_id, right_id).await?;
     let held = held_back(AgentOperation::Merge, hold.as_ref(), w.breaker)?;
 
@@ -1341,7 +1341,7 @@ async fn record_revert(
     Ok(Some(action))
 }
 
-// ───────────────────────── 人答提议（0076） ─────────────────────────
+// ───────────────────────── 人答提议（0080） ─────────────────────────
 //
 // 提议只有登录的人能答，答的路由在服务端只收会话。这里只有三样：按 id 读一条提议、
 // 带守卫地把它关上、以及列表要挂在卡片上的那几样查询。**批准时做的合并或撤回不在这里**：
@@ -1413,7 +1413,7 @@ pub fn merge_already_reverted(e: &AppError) -> bool {
     matches!(e, AppError::Conflict(said) if said == ALREADY_REVERTED)
 }
 
-/// 一批（0076：令牌的一次成批调用，服务端发的 `batch_id`）做出的合并，按做出的先后。
+/// 一批（0080：令牌的一次成批调用，服务端发的 `batch_id`）做出的合并，按做出的先后。
 ///
 /// `None` = 这个库的台账里没有哪一行带着这个号：认不出的号、别的库的号，调用方答 404。
 /// `Some` 里只有**落地的合并行**指着的合并——留成提议的、分开的、没成的都不在里面，
@@ -1447,7 +1447,7 @@ pub async fn batch_merges(
     Ok(Some(merges))
 }
 
-// ───────────────────────── 限速与熔断器（0076） ─────────────────────────
+// ───────────────────────── 限速与熔断器（0080） ─────────────────────────
 //
 // 两样都从台账算，不另存计数：台账就是「这枚令牌在这个库里落地过什么」的那一份记录，
 // 另存一个数迟早和它对不上。调用方（`review_ops`）在每一次要落地的令牌写入之前问。
@@ -1754,7 +1754,7 @@ pub async fn count(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(n)
 }
 
-/// 台账的一行在 Agent 一档里的样子（0076 决定 7）。`source: "token"` 把它和治理 agent 的
+/// 台账的一行在 Agent 一档里的样子（0080 决定 7）。`source: "token"` 把它和治理 agent 的
 /// 行分开——那些行没有这个键。`left` / `right` / `rationale` 取自动作那一刻存下的 payload，
 /// `token_name` 是存下的快照：这里不读 `personal_tokens`，令牌改名、撤销之后照旧
 ///
@@ -1810,7 +1810,7 @@ const BOTH: &str = "(SELECT 'governor' AS src, id, created_at FROM agent_decisio
           UNION ALL
           SELECT 'token' AS src, id, created_at FROM token_agent_actions WHERE kb_id = $1) u";
 
-/// [`agent_history`] 翻到底一共多少行（0076：列表响应里的 `total`）：两种来源的行都数。
+/// [`agent_history`] 翻到底一共多少行（0080：列表响应里的 `total`）：两种来源的行都数。
 /// 数的是列表分页用的那同一个并集；`counts.agent`（徽标）只数开着的建议，不是这个数
 pub async fn agent_history_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar(&format!("SELECT count(*) FROM {BOTH}"))

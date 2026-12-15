@@ -258,6 +258,7 @@ export const en = {
     mcpTitle: "MCP client configuration",
     mcpHint:
       "For Claude Code, Claude Desktop and other Streamable HTTP clients. This snippet connects to one knowledge base, even if the token allows all bases. Check the selected base before copying. Other clients spell the keys differently.",
+    mcpCodexHint: "Codex reads the token from an environment variable:",
     mcpBase: "Base",
     yourTokens: "Your tokens",
     noTokens: "No tokens yet.",
@@ -282,6 +283,8 @@ export const en = {
   docs: {
     /* 文档区字标：Charter——理想之城的立城宪章，与主字标同字体同字号 */
     brand: "Utopia Charter",
+    ingestTopic: "Ingest interfaces",
+    mcpTopic: "Agents over MCP",
     backTitle: "Back to Utopia",
     searchPlaceholder: "Search the docs…",
     noResults: "No matches.",
@@ -1675,6 +1678,7 @@ export const en = {
     editProperty: "Edit relation",
     editAttribute: "Edit attribute",
     attributeHost: "Belongs to class",
+    attributeHostHint: "An attribute needs at least one class; select several to move it.",
     connectTitle: "Connect a relationship",
     connectOpen: "Connect an existing relationship…",
     noDescription: "No description yet.",
@@ -1761,6 +1765,10 @@ export const en = {
     importShort: "Import",
     importTitle: "Import an ontology",
     importHint: "Import an OWL or RDFS file (.owl, .rdf, .ttl). Classes and properties are matched by IRI, so importing a newer version of the same vocabulary updates what is already here.",
+    exportTitle: "Export the ontology",
+    exportHint:
+      "Export classes, relations, attributes, hierarchy and constraints in a standard format (Turtle). The file carries the ontology model only — no documents or facts — and re-imports without conflicts.",
+    exportAction: "Export ontology",
     importPick: "Choose file",
     importChange: "Choose another",
     importReading: "Reading…",
@@ -1779,12 +1787,10 @@ export const en = {
     importRelations: "Relations",
     importAttributes: "Attributes",
     /* 属性还落不了库：它们要 domain，而 domain 要等类先建好并解析 IRI */
-    importAttributesLater:
-      "Parsed, but not created yet — attributes need a class to hang from, which lands in the next step.",
     /* 预览必须警告的第一件事：functional 会让时序引擎自动关掉旧事实。
        part_of 那次一个错误的唯一性声明造了 59 条假冲突 */
     warnFunctional: (n: number) =>
-      `${n} ${n === 1 ? "relation declares" : "relations declare"} itself functional`,
+      `${n} ${n === 1 ? "relation or attribute declares itself" : "relations and attributes declare themselves"} functional`,
     warnFunctionalBody:
       "A functional relation may hold one value at a time, so a new fact automatically closes the previous one. When the vocabulary claims uniqueness your data does not keep, that shows up as a queue of conflicts. Review these after importing.",
     /* 第二件事：description 逐字进抽取提示词，没有它的类抽得明显差 */
@@ -1842,6 +1848,21 @@ export const en = {
       domain_skipped: "its domain class was skipped too",
       unknown_domain: "domain class is not in this base",
     } as Record<string, string | undefined>,
+    /** Where one attribute ends up. **The preview has to say it all**:
+     *  a bare count ("3 skipped") does not tell a person which part of the
+     *  ontology to change — no domain, domain class elsewhere, unusable range */
+    importAttrOutcome: {
+      datatype: "built with the type the file declares",
+      no_range: "no range declared, built as text",
+      degraded_to_text: "range cannot be expressed, degraded to text",
+      unusable_range: "range cannot be a value type, not built",
+      no_domain: "no domain — it never says which class it belongs to, not built",
+      domain_skipped: "its domain class was skipped too, not built",
+      unknown_domain: "domain class is not in this base, not built",
+    } as Record<string, string | undefined>,
+    /** The list of "these land differently than the file says" */
+    importAttrDiffers: (n: number) =>
+      `${n} land differently than the file says`,
     importNoHistory: "No imports yet.",
     importBy: (who: string, when: string) => `${who} · ${when}`,
     importSize: (bytes: number) =>
@@ -1903,6 +1924,18 @@ export const en = {
     agentQueued: "The agent is looking — proposals appear here when it is done.",
     agentWaiting: "Agent working…",
     agentChip: "agent",
+    /* ---- Task 18: background status & duplicate warnings ---- */
+    alignRunning: (kindWords: number, phrases: number) =>
+      `Alignment is still running in the background (${kindWords} kind words bound, ${phrases} phrases bound). Proposals asked now may lack attribute domains or relations entirely; wait for it to finish for complete proposals.`,
+    alignRunningWithAgent:
+      "Alignment is still running; the proposal you just asked for may lack domains or shapes. Ask again after alignment finishes to fill the gaps.",
+    alignDone: "Background alignment is done — a good moment to ask the agent.",
+    dupBadge: (n: number) => `duplicate ×${n}`,
+    dupKeysTitle: (keys: string[]) => `Existing entries: ${keys.join(", ")}`,
+    dupConfirm: (n: number, keys: string) =>
+      `The ontology already has ${n} entries with this name (${keys}). They will not be merged automatically; if it is the same concept, use “map over” instead.`,
+    dupKeepNew: "Create anyway",
+    dupViewExisting: "View existing",
     servesQuestions: (n: number) =>
       n === 1 ? "serves 1 question" : `serves ${n} questions`,
     bindsShapes: (n: number) =>
@@ -1911,6 +1944,7 @@ export const en = {
       n === 1 ? "1 kind word" : `${n} kind words`,
     closestExisting: (key: string, label: string) => `closest: ${key} ${label}`,
     rejectProposal: "Reject",
+    editProposal: "Edit",
     rejectReasonPrompt:
       "Why not? (optional — the agent reads it before proposing again)",
     rejectedProposal: "Rejected",
@@ -1996,6 +2030,9 @@ export const en = {
     schemaNoRelationships:
       "This class takes part in no relationships. Its inheritance is shown under Definition.",
     schemaNoInstances: "No instances yet.",
+    schemaNoFacts: "No facts recorded.",
+    // 实例溯源（实例行展开）：事实与证据行内展开；跳图谱的动作收进行尾角标
+    schemaInstanceMore: "Open in graph",
     schemaConnectHint: "Connect using an existing relationship",
     schemaConnectPlaceholder: "Search relationships…",
     schemaConnectAs: "As",
@@ -2138,7 +2175,7 @@ export const en = {
     agentAsks: "Asks:",
     agentLookups: (n: number) => (n === 1 ? "1 lookup" : `${n} lookups`),
     agentLookedAt: "Looked at",
-    // 令牌 agent 台账的行（0076）：某个人的一枚令牌做的。写法与点头卡片的「via」一致
+    // 令牌 agent 台账的行（0080）：某个人的一枚令牌做的。写法与点头卡片的「via」一致
     tokenVia: (owner: string, token: string) => `${owner} via ${token}`,
     tokenOperations: {
       "review.keep": "kept a duplicate pair apart",
@@ -2149,7 +2186,7 @@ export const en = {
       "agent.proposal": "proposed a change that waits for a person",
       "agent.proposal.declined": "declined an agent proposal",
       "agent.proposal.superseded": "closed an agent proposal that no longer applies",
-      // Review 其余各档（0076）。只能提议的十二种：令牌自己做不了，所以这里说的也是「提议」
+      // Review 其余各档（0080）。只能提议的十二种：令牌自己做不了，所以这里说的也是「提议」
       "fact.confirm": "proposed confirming a fact",
       "fact.reject": "proposed rejecting a fact",
       "fact.close": "proposed closing a fact",
@@ -2174,14 +2211,14 @@ export const en = {
       "alignment.kind_word_decided": "decided an alignment kind word",
       "ontology_proposal.rejected": "rejected an ontology proposal",
     } as Record<string, string>,
-    // 成批调用的号（0076）：只写号的末八位，够把同一批的几行认到一起
+    // 成批调用的号（0080）：只写号的末八位，够把同一批的几行认到一起
     tokenBatch: (id: string) => `batch ${id}`,
-    // 同一个动作没落地、留成提议时的说法（0076）：它想做，还没做
+    // 同一个动作没落地、留成提议时的说法（0080）：它想做，还没做
     tokenProposes: {
       "review.merge": "wants to merge a duplicate pair",
       "merge.manual": "wants to merge two entities",
       "merge.revert": "wants to revert a merge",
-      // 只能提议的操作（0076）：要做哪一个动作另写在后面（`tokenActions`）
+      // 只能提议的操作（0080）：要做哪一个动作另写在后面（`tokenActions`）
       "fact.confirm": "wants a fact confirmed",
       "fact.reject": "wants a fact rejected",
       "fact.close": "wants a fact closed",
@@ -2195,7 +2232,7 @@ export const en = {
       "pending.nod": "wants a remembered fact answered",
       "governor.answer": "wants a governor decision answered",
     } as Record<string, string>,
-    // 一种操作要做的那个动作（0076）。键是「操作:动作」，动作是服务端的 code
+    // 一种操作要做的那个动作（0080）。键是「操作:动作」，动作是服务端的 code
     tokenActions: {
       "fact.confirm:confirm": "confirm it",
       "fact.reject:reject": "reject it",

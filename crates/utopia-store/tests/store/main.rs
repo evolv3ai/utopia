@@ -22,11 +22,18 @@
 //!   过滤——修正行、重复行都按全库找，会改到别的测试正在物化、改写的行。
 //! - `a_row_a_rule_implied_follows_its_statements`：把迁移 0101 原样跑一遍，同样不按 kb
 //!   过滤——它按来源重算全库类型化行的见证，会改到别的测试正在物化的行。
+//! - `a_document_waits_for_one_queued_extraction`：把迁移 0128 原样跑一遍，它删全库排着的重复抽取，
+//!   不按 kb 过滤，会删掉别的测试正排着的抽取；还要先拆掉它建的唯一索引才排得出重复。
 //! - `a_due_base_is_queued_once`：`queue_due_inferences` 扫全库到期的库。0050 起新建的库开着
 //!   推理又从没推过，别的测试刚建的库全算到期，会被它排上推理任务——数自己库任务的测试
 //!   （比如 lib 单元测试里的 `phrase_bindings_delivery_tests`）就会多数出一个。
 //! - `intake_runs_while_model_work_holds_every_slot`：同样起真实的 `run_worker`，同样会认领
 //!   库里任何排队任务，不是自己的就报错。
+//! - `an_idle_worker_claims_one_job_while_memory_is_short`：同上，内存读数由测试给。
+//! - `the_worker_reports_the_outcome_it_persists`：同样起真实的 `run_worker`，同样会认领
+//!   库里任何排队任务，不是自己的就报错；panic 与推迟窗口已过两种情形合在一个测试里，免得并行抢任务。
+//! - `a_vector_search_probes_on_its_own_connection`：pgvector 能不能迭代扫描，进程内只记一次；
+//!   测试要看第一次探的样子，和别的测试同一个进程就可能已经记住了。
 //!
 //! 新加测试默认放这个目录；只有碰上面那类全局状态时才放顶层，并在这里补一行为什么。
 mod a_batch_decides_like_a_person;
@@ -50,6 +57,7 @@ mod a_derivation_follows_the_second_clock;
 mod a_described_thing_is_an_entity_without_a_name;
 mod a_dirty_ledger_stops_the_migration;
 mod a_disambiguator_follows_the_ontology;
+mod a_document_is_failed_only_after_its_last_attempt;
 mod a_document_opening_is_its_first_live_chunk;
 mod a_fact_awaits_a_nod;
 mod a_fact_says_where_its_dates_came_from;
@@ -78,6 +86,7 @@ mod a_purge_is_final;
 mod a_purge_judges_its_blobs_once;
 mod a_qualifier_is_not_the_edges_identity;
 mod a_question_picks_its_definitions;
+mod a_re_push_that_moves_lines_moves_the_typed_rows_lines_too;
 mod a_reader_keeps_its_key_for_its_provider;
 mod a_relation_points_only_inside_its_own_kb;
 mod a_remembered_episode_strips_nul;
@@ -102,6 +111,7 @@ mod a_source_kind_is_listed_once;
 mod a_source_reaches_only_where_it_was_granted;
 mod a_statement_is_attested_by_what_its_document_says;
 mod a_stopped_chat_is_replayed_as_incomplete;
+mod a_substring_search_matches_names_and_aliases_only;
 mod a_time_mention_is_resolved_against_its_document;
 mod a_time_mention_is_words_not_a_date;
 mod a_timeline_holds_whatever_the_order;
@@ -123,7 +133,9 @@ mod an_event_holds_at_the_moment_it_names;
 mod an_exact_name_search_returns_only_that_entity;
 mod an_exploration_says_what_it_covered;
 mod an_export_carries_the_whole_ledger;
+mod an_extraction_is_queued_once_per_document;
 mod an_identity_name_attaches_by_its_exact_name;
+mod an_implied_row_reads_the_role_words_of_the_statement_that_implied_it;
 mod an_instance_list_names_what_a_type_lacks;
 mod an_old_version_keeps_no_vector;
 mod an_open_statement_keeps_the_documents_words;
@@ -157,6 +169,7 @@ mod negative_binding_definition_edit;
 mod no_predicate_still_shows;
 mod ontology_regressions;
 mod phrase_signature_evidence;
+mod queue_depth_counts_every_job_it_can_place;
 mod rejecting_a_statement_retires_its_typed_row;
 mod review_stages;
 mod rss_full_content;
@@ -166,6 +179,7 @@ mod search_entities_degree_respects_as_of;
 mod the_backstop_can_be_raised;
 mod the_floor_under_retrieval;
 mod the_nearest_chunk_is_found_however_it_is_reached;
+mod the_overview_counts_each_live_edge_once;
 mod the_second_clock_can_be_rewound;
 mod the_world_axis_reaches_the_second;
 mod tied_signatures_come_in_a_fixed_order;

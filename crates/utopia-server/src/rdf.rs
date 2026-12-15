@@ -400,6 +400,12 @@ pub fn emit_relation(
     // 事实没有日期——读的人不看这一条，会把前者读成一天的状态、后者读成从不知何时起。
     // `state` 也写：导入把「没写」读成「不动」，不写它，改回 state 的关系重导入后还是 event
     sink.l(&iri, &utopia("temporal"), &text(r.temporal.clone()))?;
+    // 展示值也照抄（0077）：没有的不写，导入把「没写」读成「不动」
+    for name in ["display", "tones"] {
+        if let Some(value) = r.display.get(name).and_then(|v| v.as_str()) {
+            sink.l(&iri, &utopia(name), &text(value.to_string()))?;
+        }
+    }
     for d in &r.domains {
         if let Some(c) = vocab.class(*d) {
             let c = c.clone();
@@ -414,6 +420,22 @@ pub fn emit_relation(
     }
     if let Some(unit) = &r.unit {
         sink.l(&iri, &utopia("unit"), &text(unit.clone()))?;
+    }
+    // 字面值属性把值的类型写进 `rdfs:range` 作为 XSD IRI：导出要保留约束信息。
+    // 四种内部 datatype 各有对应的 xsd 词，重新导入时按 IRI 还原成同一种
+    // （ontology_rdf::datatype_of）——名字（number/date）是内部词，不在标准里，
+    // 落 IRI 才能跟其他 OWL 工具互认
+    if r.kind == "attribute" {
+        let datatype_iri: Option<NamedNode> = match r.datatype.as_deref() {
+            Some("number") => Some(xsd::DECIMAL.into()),
+            Some("date") => Some(xsd::DATE.into()),
+            Some("bool") => Some(xsd::BOOLEAN.into()),
+            Some("text") => Some(xsd::STRING.into()),
+            _ => None,
+        };
+        if let Some(dt) = datatype_iri {
+            sink.r(&iri, &nn(rdfs::RANGE.as_str()), &dt)?;
+        }
     }
     Ok(())
 }
@@ -1008,6 +1030,7 @@ mod tests {
             datatype: (kind == "attribute").then(|| "number".to_string()),
             unit: None,
             temporal: "state".into(),
+            display: serde_json::json!({}),
             functional: true,
             inverse_functional: false,
             is_transitive: false,

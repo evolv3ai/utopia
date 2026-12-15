@@ -105,7 +105,7 @@ export function PendingFactRow({
           ))}
         </div>
       )}
-      {/* 令牌 agent 提的、对这句话的回答（0076）：写明是哪个人的哪枚令牌提的。它只是提议——
+      {/* 令牌 agent 提的、对这句话的回答（0080）：写明是哪个人的哪枚令牌提的。它只是提议——
           点头仍是人的事；下面「谁说的」那一行照旧在，人看得出是不是 agent 在替 agent 作保 */}
       <AgentProposalChips proposals={fact.agent_proposals} />
       {/* 与审阅页其余六种卡同一副页脚（CARD_ACTIONS）：动作在左，「谁说的」推到右边 */}

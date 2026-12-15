@@ -1,6 +1,6 @@
-# 0076 · A token agent acts on Review under a ruled table
+# 0080 · A token agent acts on Review under a ruled table
 
-- **Status**: In progress · accepted 2026-11-18 · the keep slice built 2026-11-19 (migration 0128): a personal token reads Duplicates and Overview and keeps one duplicate pair through the policy function, over the token API and the MCP tools `review_list`, `review_item` and `review_keep`, with the `token_agent_actions` ledger, the precedent exclusion, and "owner via token name" in Agent History and Activity · the read slice built 2026-11-19 (no migration): a personal token lists all thirteen Review sections with a `total`, reads one listed item of any section and both proof routes · the gated-write slice built 2026-11-19 (migration 0129): a write token of an editor merges a duplicate pair or two entities behind the merge gate, reverts a merge a token agent made and batches up to 50 duplicate pairs with a unit revert, over the token API and the MCP tools `review_merge`, `review_revert` and `review_batch`; a held or propose-only call changes nothing and waits in the ledger as a proposal that only a signed-in editor answers; finalized token writes are limited to 200 per rolling hour and a per-token breaker makes a token propose only · the remaining Review writes built 2026-11-20 (no migration): every row of the table is now reachable by a write token of an editor under its ruling, over the token API and twenty MCP tools; the twelve propose-only rows change nothing and land as proposals that only a signed-in editor approves or declines, and an approval runs that person's own code as that person's decision; the mapping decision and the consistency check or inference run finalize under the limit; the kind-word decision keeps its route and gains a ledger row · open: a token keep is counted under its owner in Decisions and Overview (ruled "unchanged for now")
+- **Status**: In progress · accepted 2026-11-18 · the keep slice built 2026-11-19 (migration 0132): a personal token reads Duplicates and Overview and keeps one duplicate pair through the policy function, over the token API and the MCP tools `review_list`, `review_item` and `review_keep`, with the `token_agent_actions` ledger, the precedent exclusion, and "owner via token name" in Agent History and Activity · the read slice built 2026-11-19 (no migration): a personal token lists all thirteen Review sections with a `total`, reads one listed item of any section and both proof routes · the gated-write slice built 2026-11-19 (migration 0133): a write token of an editor merges a duplicate pair or two entities behind the merge gate, reverts a merge a token agent made and batches up to 50 duplicate pairs with a unit revert, over the token API and the MCP tools `review_merge`, `review_revert` and `review_batch`; a held or propose-only call changes nothing and waits in the ledger as a proposal that only a signed-in editor answers; finalized token writes are limited to 200 per rolling hour and a per-token breaker makes a token propose only · the remaining Review writes built 2026-11-20 (no migration): every row of the table is now reachable by a write token of an editor under its ruling, over the token API and twenty MCP tools; the twelve propose-only rows change nothing and land as proposals that only a signed-in editor approves or declines, and an approval runs that person's own code as that person's decision; the mapping decision and the consistency check or inference run finalize under the limit; the kind-word decision keeps its route and gains a ledger row · open: a token keep is counted under its owner in Decisions and Overview (ruled "unchanged for now")
 - **Written**: 2026-11-18
 - **Related**: [0014](0014-identity-from-the-person-scope-from-the-token.md) (a token acts as its owner; decisions 6 and 7 opened the first token write and the token reads); [0027](0027-an-automatic-merge-is-gated-by-what-it-can-undo.md) (the execution gate; decision 3 names an agent's calls as its next caller); [0025](0025-governance-reads-the-ledger-before-it-decides.md) (the governor and its precedent); [0015](0015-recording-a-sentence-is-not-asserting-a-fact.md) (the nod); [0043](0043-every-review-queue-is-governed.md) (a gate before an agent applies changes); [0046](0046-the-app-surface-is-mcp.md) (the MCP surface)
 
@@ -163,9 +163,9 @@ is written before the first route or schema change.
    History returns the governor's `agent_decisions` rows unchanged plus these rows,
    told apart by a `source` field.
 
-   **Revision 2026-11-19 (the gated-write slice, migration 0129).** The paragraph
+   **Revision 2026-11-19 (the gated-write slice, migration 0133).** The paragraph
    above said the later columns would each arrive with the cut that first writes
-   it. Migration 0129 adds them in one file, all nullable: `gate_reason`,
+   it. Migration 0133 adds them in one file, all nullable: `gate_reason`,
    `batch_id`, `merge_id`, `target_key`, `state`, `state_at` and `state_by`
    (the answering person). `merge_id` is the undo reference: on an `applied`
    merge row the merge it made, on a `merge.revert` row the merge it targets, on
@@ -534,14 +534,22 @@ cases remain. That is the situation the ruling's reason describes.
 
 ## Numbers
 
-This record is 0076 and the ledger's migration is 0128: each the lowest number
+This record is 0080 and the ledger's migration is 0132: each the lowest number
 above every merged number and every number claimed by an open upstream pull request
-(0127 is claimed by upstream #1496). The ledger's second migration is 0129 (the
+(0127 is claimed by upstream #1496). The ledger's second migration is 0133 (the
 gated-write slice, decision 7), taken by the same rule; it is named here by the
 revision of 2026-11-20 (the remaining Review writes), which itself adds no
-migration, so 0128 and 0129 are this record's only migrations. The gaps are not reused (0055 to 0059 and 0068
+migration, so 0132 and 0133 are this record's only migrations. The gaps are not reused (0055 to 0059 and 0068
 here; 0081 to 0089, 0107, 0108, 0112 and 0124 among migrations): nothing says a
 skipped number may be taken, and the stated rule is the latest number plus one.
+
+**Renumbered 2026-12-15.** This record landed on the fork as 0076 with migrations
+0128 and 0129 (and 0130 for curated classes). Upstream later used those
+numbers, so the merge of that day moved the fork's side: this record to 0080, the
+link record from 0077 to 0081, the migrations to 0132, 0133 and 0134. Records under
+`.project/` keep the old numbers. A database that ran the old migrations must have
+its `_sqlx_migrations` rows for 128, 129 and 130 removed before the merged build
+starts; the renumbered files then replay without changing anything.
 
 `scripts/check-upstream-numbers.sh <adr-number> <migration-number>` re-checks both
 before each landing. It only reads `deeplethe/utopia`: the files of
@@ -637,7 +645,7 @@ to write tokens under ADR 0014 decision 6, and `decide_alignment_kind_word`
 takes a write token. And the token reads of the other eleven sections and of
 Agent History were built by the read slice, so they left the open list.
 
-**Revision 2026-11-19 (the gated-write slice, migration 0129).** Until that
+**Revision 2026-11-19 (the gated-write slice, migration 0133).** Until that
 slice the `open:` part of the status line read:
 
 > this record has opened only the Keep row of the table to tokens, and the
@@ -701,7 +709,7 @@ is unchanged. What shipped, checked against the code:
   `:` (one open proposal per ontology proposal, whichever action), and an
   alignment kind word, named by the normalized word against the base. Confirm,
   reject and close of one fact are three operations, so three proposals may be
-  open on one fact. The 0128 and 0129 columns hold all of it, so the slice added
+  open on one fact. The 0132 and 0133 columns hold all of it, so the slice added
   no migration and the schema version is unchanged.
 - **A stale target is read, not guessed.** Before an approval runs the person's
   code it reads the target's state through one typed reader
@@ -745,7 +753,7 @@ is unchanged. What shipped, checked against the code:
   a refused one included, writes the `mcp.tool_called` audit row.
 
 The `## Numbers` paragraph and the last open question were corrected in place by
-this revision: the first now names migration 0129 beside 0128, and the second
+this revision: the first now names migration 0133 beside 0132, and the second
 says what the store and HTTP tests cover and that no full govern round with a
 model was run after a token write. The full route and tool reference, with each
 refusal code, is `web/src/docs/mcp.md`.

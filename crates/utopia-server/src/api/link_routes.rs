@@ -1,8 +1,8 @@
-//! 按 id 写两个实体之间的链接（0077）：单条（会话与令牌）、成批与整批撤回（令牌）。
+//! 按 id 写两个实体之间的链接（0081）：单条（会话与令牌）、成批与整批撤回（令牌）。
 //!
 //! 授权与限速借 Review 的那一套（`review_ops::authorize_write`、`within_limit`）：令牌
 //! 以主人的身份行事、主人至少是编辑者、令牌有 write scope 且够得着这个库。链接不在
-//! 0076 的裁定表里（决定 4），所以不问 `agent_policy`，也没有熔断器
+//! 0080 的裁定表里（决定 4），所以不问 `agent_policy`，也没有熔断器
 use axum::extract::{Path, State};
 use axum::Json;
 use serde::Deserialize;

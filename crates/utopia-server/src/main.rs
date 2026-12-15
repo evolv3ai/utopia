@@ -23,6 +23,7 @@ mod live;
 mod llm_util;
 mod mapping_index;
 mod mappings;
+mod memory_use;
 #[cfg(test)]
 mod namesake_scripted_cases;
 mod notion;
@@ -43,6 +44,7 @@ mod rss_full_content;
 mod scenario_packs;
 mod search_recovery;
 mod state;
+mod telemetry;
 mod ticket;
 #[cfg(test)]
 mod ticket_golden_tests;
@@ -54,10 +56,16 @@ mod webdav;
 
 use state::AppState;
 use std::sync::Arc;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::Layer;
 use utopia_core::config::AppConfig;
 use utopia_search::SearchIndex;
 use uuid::Uuid;
+
+/// Postgres 取消超过这么久的交互读（工具调用、图的读路由）
+const INTERACTIVE_STATEMENT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// 记忆那条路带着「谁说的」（0015、0026）；别的任务没有这两个字段，
 /// 读到默认值本就该如此
@@ -102,10 +110,14 @@ fn explain_db_error(e: anyhow::Error) -> anyhow::Error {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
-    tracing_subscriber::fmt()
-        .with_env_filter(
+    let (telemetry, otel_layer) = telemetry::init()?.unzip();
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,utopia=debug".into()),
-        )
+        ))
+        .with(otel_layer.flatten().map(|layer| {
+            layer.with_filter(telemetry::otel_filter(|name| std::env::var(name).ok()))
+        }))
         .init();
 
     let cfg = AppConfig::load()?;
@@ -131,6 +143,25 @@ async fn main() -> anyhow::Result<()> {
     let pool = utopia_store::db::connect(&cfg.database_url, cfg.db_max_connections)
         .await
         .map_err(explain_db_error)?;
+
+    if let Some(telemetry) = &telemetry {
+        let queue_snapshot = telemetry::QueueSnapshot::default();
+        telemetry::observe_queue_size(&telemetry.meter(), &queue_snapshot);
+        telemetry::observe_oldest_wait(&telemetry.meter(), &queue_snapshot, chrono::Utc::now);
+        let model_calls = telemetry::ModelCallMetrics::new(&telemetry.meter());
+        utopia_llm::set_call_hook(move |call| telemetry::record_model_call(&model_calls, call));
+        let queue_pool = pool.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                if let Err(e) = queue_snapshot.refresh(&queue_pool).await {
+                    tracing::warn!(error = %e, "queue size refresh failed");
+                }
+            }
+        });
+    }
 
     // 凭据封印钥匙：环境变量优先，否则数据目录下的 secret.key（首次启动生成）。
     // **钥匙不进库**——库泄漏不等于凭据泄漏，是这一层的全部意义。空串按未设置处理，
@@ -178,7 +209,15 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let state = AppState::new(pool.clone(), &cfg, search, jwt_secret);
+    let interactive_pool = utopia_store::db::connect_interactive(
+        &cfg.database_url,
+        utopia_store::db::interactive_pool_size(pool.options().get_max_connections()),
+        INTERACTIVE_STATEMENT_TIMEOUT,
+    )
+    .await
+    .map_err(explain_db_error)?;
+    let state = AppState::new(pool.clone(), &cfg, search, jwt_secret)
+        .with_interactive_pool(interactive_pool);
     api::oidc_routes::warn_about_password_login(&state);
     api::oidc_routes::warn_about_scopes();
 
@@ -197,9 +236,14 @@ async fn main() -> anyhow::Result<()> {
 
     // 任务分发：新任务类型在这里注册
     let worker_state = state.clone();
+    let outcome_state = state.clone();
+    let job_metrics = telemetry
+        .as_ref()
+        .map(|telemetry| telemetry::JobMetrics::new(&telemetry.meter()));
     tokio::spawn(utopia_store::jobs::run_worker(
         pool,
         state.worker_concurrency.clone(),
+        memory_use::read,
         move |job| {
             let st = worker_state.clone();
             async move {
@@ -218,6 +262,30 @@ async fn main() -> anyhow::Result<()> {
                     alerting::observe_job_failure(&st, &job, e).await;
                 }
                 result
+            }
+        },
+        move |job, outcome, duration| {
+            if let Some(metrics) = &job_metrics {
+                telemetry::record_job_outcome(
+                    metrics,
+                    &telemetry::JobOutcome {
+                        kind: &job.kind,
+                        outcome,
+                        duration,
+                    },
+                );
+            }
+            // 抽取失败时，文档状态随任务结果一起写下（queued 还会重试，failed 不会，#1581）；
+            // 写下之后才通知页面，页面重读时读到的就是这个结果
+            if job.kind == "extract_document" && outcome != "ok" {
+                if let Ok(id) = payload_document_id(&job.payload) {
+                    let st = outcome_state.clone();
+                    tokio::spawn(async move {
+                        if let Ok(doc) = utopia_store::documents::get(&st.pool, id).await {
+                            st.emit_document(doc.kb_id, id);
+                        }
+                    });
+                }
             }
         },
     ));

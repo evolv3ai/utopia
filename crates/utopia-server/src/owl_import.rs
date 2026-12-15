@@ -332,7 +332,12 @@ pub async fn plan(
         format: format!("{format:?}").to_lowercase(),
         triples: proj.triples,
         classes_without_description: classes.iter().filter(|c| !c.has_description).count(),
-        functional_relations: relations.iter().filter(|r| r.functional).count(),
+        // 单值属性也会闭合上一个值，一起数进这条警告（#1593）
+        functional_relations: relations
+            .iter()
+            .chain(attributes.iter())
+            .filter(|r| r.functional)
+            .count(),
         classes,
         relations,
         attributes,
@@ -634,6 +639,7 @@ pub async fn apply(
             irreflexive: p.irreflexive,
             // 本体用 `utopia:temporal` 说了的照它说的（0031）；没说的是 state
             temporal: p.temporal.as_deref().unwrap_or("state").to_string(),
+            display: serde_json::json!({}),
         });
         pending_links.push((p.key.clone(), domains, ranges));
     }
@@ -684,6 +690,7 @@ pub async fn apply(
     let mut created_attrs = 0usize;
     let mut new_attrs: Vec<utopia_store::ontology::BulkRelation> = Vec::new();
     let mut pending_attr_domains: Vec<(String, Vec<Uuid>)> = Vec::new();
+    let mut attr_displays: Vec<(&str, &serde_json::Value)> = Vec::new();
     for item in &plan.attributes {
         if matches!(
             item.disposition,
@@ -694,6 +701,9 @@ pub async fn apply(
         let (Some(note), Some(p)) = (item.attr.as_ref(), by_prop_iri.get(item.iri.as_str())) else {
             continue;
         };
+        if let (Disposition::Update, Some(display)) = (&item.disposition, &p.display) {
+            attr_displays.push((p.iri.as_str(), display));
+        }
         let Some(dt) = attr_datatype(note) else {
             continue;
         };
@@ -714,9 +724,10 @@ pub async fn apply(
             iri: p.iri.clone(),
             kind: "attribute",
             datatype: Some(dt.to_string()),
-            // 属性不参与时态闭合，也不参与一致性检查：那几类判定都是关于
-            // **实体之间**的边,而属性的宾语是字面值
-            functional: false,
+            // 单值照词汇表的声明写（#1593）：页面上属性可以设成「单值——新值会闭合上一个」，
+            // 导出也写 owl:FunctionalProperty，导入从前一律写 false，往返一次就丢了。
+            // 其余公理是关于**实体之间**的边，属性的宾语是字面值，仍不写
+            functional: p.functional,
             inverse_functional: false,
             transitive: false,
             symmetric: false,
@@ -724,9 +735,11 @@ pub async fn apply(
             irreflexive: false,
             // 属性建成 state，页面也不给别的选（0031 的「未决」里那一条）
             temporal: "state".to_string(),
+            display: p.display.clone().unwrap_or_else(|| serde_json::json!({})),
         });
         pending_attr_domains.push((p.key.clone(), domain_ids));
     }
+    utopia_store::ontology::set_displays_from_import(&state.pool, kb_id, &attr_displays).await?;
     let attr_ids =
         utopia_store::ontology::create_relation_types_bulk(&state.pool, kb_id, &new_attrs).await?;
     created_attrs += attr_ids.len();

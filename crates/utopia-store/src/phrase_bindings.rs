@@ -115,7 +115,8 @@ pub async fn signatures<'e>(
 }
 
 /// 一篇文档里活着的开放陈述落在哪些签名上（键同 [`PhraseSignature::key`]）。推送来的
-/// 文档抽完，本体只判这些签名（#1242）；别的签名还是对齐器的
+/// 文档抽完，本体只判这些签名（#1242）；别的签名还是对齐器的。
+/// 证据按 `fact_evidence.document_id` 找（有索引），不经没有索引的 `chunk_id`（#1471）
 pub async fn signature_keys_of_document(
     pool: &PgPool,
     kb_id: Uuid,
@@ -128,8 +129,8 @@ pub async fn signature_keys_of_document(
       LEFT JOIN entities o ON o.id = f.object_id
           WHERE f.kb_id = $1 AND f.layer = 'open' AND f.invalidated_at IS NULL
             AND f.phrase IS NOT NULL AND btrim(f.phrase) <> ''
-            AND EXISTS (SELECT 1 FROM fact_evidence fe JOIN chunks c ON c.id = fe.chunk_id
-                         WHERE fe.fact_id = f.id AND c.document_id = $2)",
+            AND EXISTS (SELECT 1 FROM fact_evidence fe
+                         WHERE fe.fact_id = f.id AND fe.document_id = $2)",
         phrase = phrase_sql("f.phrase")
     );
     Ok(sqlx::query_as(&sql)
@@ -217,6 +218,16 @@ pub async fn bindings(pool: &PgPool, kb_id: Uuid) -> AppResult<Vec<Binding>> {
                 relation_type_id, direction, status, decided_at, decided_by, basis, marks,
                 marks_asked_at
          FROM phrase_bindings WHERE kb_id = $1 ORDER BY phrase",
+    )
+    .bind(kb_id)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// 每个状态的条数（任务18：本体页后台进度提示）。
+pub async fn counts_by_status(pool: &PgPool, kb_id: Uuid) -> AppResult<Vec<(String, i64)>> {
+    Ok(sqlx::query_as(
+        "SELECT status, count(*) FROM phrase_bindings WHERE kb_id = $1 GROUP BY status",
     )
     .bind(kb_id)
     .fetch_all(pool)

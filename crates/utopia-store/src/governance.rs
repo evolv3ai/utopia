@@ -8,7 +8,7 @@
 //! 先例只认人的决定（actor 不为空）。agent 自己裁过的不算——否则它引用自己，
 //! 越判越自信。人接受了 agent 的建议算：那一笔是人签的，走的是人的裁决路径。
 //!
-//! **令牌 agent 裁的也不算**（0076 决定 9）。令牌以发它的人的身份行事，台账上的 actor
+//! **令牌 agent 裁的也不算**（0080 决定 9）。令牌以发它的人的身份行事，台账上的 actor
 //! 是这个人、审核行上的 decided_by 也是这个人——光看这两列分不出来。分得出来的是：
 //! 台账行的 detail 带着 `token_id`，审核行带着 `decided_token`。下面每一条读先例的
 //! 查询都把这两种排除掉（`NOT_BY_TOKEN`、`decided_token IS NULL`）。
@@ -79,7 +79,7 @@ const COLS: &str = "id AS event_id, action,
          created_at AS at,
          NULLIF(detail->>'why', '') AS why";
 /// 台账行不是经令牌做的：detail 里没有 `token_id` 这个键。经令牌的 Review 写入都带着它
-/// （0076 决定 8），所以有这个键的行不是人亲手的决定，不进先例。
+/// （0080 决定 8），所以有这个键的行不是人亲手的决定，不进先例。
 /// 用 `->` 取键再判空而不是 `?` 运算符：键在而值是 JSON null 时 `->` 回的是 jsonb 的
 /// null（不是 SQL NULL），照样算「有这个键」
 const NOT_BY_TOKEN: &str = "(detail -> 'token_id') IS NULL";
@@ -157,7 +157,7 @@ pub async fn precedents_for(
 /// 这个库对这种类型对的习惯：人合了多少、分了多少、合了又撤回多少。
 /// 令牌裁的一对（`decided_token` 不为空）不是人的习惯，不数。
 ///
-/// **令牌 agent 合的、又由令牌撤回的那一次合并，不算撤回**（0076）：从头到尾没有人
+/// **令牌 agent 合的、又由令牌撤回的那一次合并，不算撤回**（0080）：从头到尾没有人
 /// 表过态，把它数进来就是令牌的动作在抬治理 agent 的线。认法照台账：合并是令牌 agent
 /// 做的 = 有一行 `review.merge` / `merge.manual`、`applied`、`merge_id` 指着它；是令牌
 /// 撤的 = 有一行 `merge.revert`、`applied`、`merge_id` 指着它。人撤回令牌的合并照旧数——
@@ -796,7 +796,11 @@ pub async fn loop_calls_today(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
 /// **名字事实排在后面，引文就是名字本身的不要**（0041）。名字事实置信度 1.0，
 /// 按置信度排它每块都赢，而「这一块写了它的名字」的引文往往只是那个名字——
 /// 给裁决的 agent 一串光秃秃的名字，等于没给原文。带整句引文的别名（「简称海探1」）
-/// 照样留着，那正是判断是不是一个东西要看的
+/// 照样留着，那正是判断是不是一个东西要看的。
+///
+/// 同块的不同引文不能去重成一条：获奖段落中两条陈述共用一个名字时，按块去重
+/// 只给裁决器管理奖那句，技术奖那句永远读不到。按块和引文去重重复事实，先给各块
+/// 一段再补后续段落，仍守调用方的条数上限，避免长块独占全部来源。
 pub async fn quotes_of(
     pool: &PgPool,
     kb_id: Uuid,
@@ -804,9 +808,12 @@ pub async fn quotes_of(
     limit: i64,
 ) -> AppResult<Vec<(String, String)>> {
     let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT filename, quote FROM (
-           SELECT DISTINCT ON (fe.chunk_id) d.filename,
-                  COALESCE(NULLIF(fe.quote, ''), left(c.text, 240)) AS quote
+        "WITH passages AS (
+           SELECT DISTINCT ON (fe.chunk_id, COALESCE(NULLIF(fe.quote, ''), left(c.text, 240)))
+                  fe.chunk_id, d.filename,
+                  COALESCE(NULLIF(fe.quote, ''), left(c.text, 240)) AS quote,
+                  coalesce(r.builtin AND r.key = 'known_as', false) AS is_name,
+                  f.confidence
            FROM facts f
            -- 谓词可以为空（0010），LEFT JOIN 才不丢那些事实
            LEFT JOIN relation_types r ON r.id = f.predicate_id
@@ -817,8 +824,14 @@ pub async fn quotes_of(
              AND (f.subject_id = $2 OR f.object_id = $2)
              AND NOT (coalesce(r.builtin AND r.key = 'known_as', false)
                       AND lower(trim(coalesce(fe.quote, ''))) = lower(f.object_value->>'value'))
-           ORDER BY fe.chunk_id, coalesce(r.builtin AND r.key = 'known_as', false), f.confidence DESC
-         ) q
+           ORDER BY fe.chunk_id, quote, is_name, f.confidence DESC, f.id
+         ), ranked AS (
+           SELECT *, row_number() OVER (
+             PARTITION BY chunk_id ORDER BY is_name, confidence DESC, quote
+           ) AS within_chunk FROM passages
+         )
+         SELECT filename, quote FROM ranked
+         ORDER BY is_name, within_chunk, chunk_id, quote
          LIMIT $3",
     )
     .bind(kb_id)

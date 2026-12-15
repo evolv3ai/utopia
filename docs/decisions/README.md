@@ -44,12 +44,14 @@ By domain; the domains are the files of [../design/](../design/README.md). **Sta
 | 0061 | [The ontology is proposed from the open graph and judged by its questions](0061-the-ontology-is-proposed-from-the-open-graph-and-judged-by-its-questions.md) | In progress |  |
 | 0062 | [The export says what is contested](0062-the-export-says-what-is-contested.md) | Implemented |  |
 | 0073 | [A scenario pack is a vocabulary with its questions](0073-a-scenario-pack-is-a-vocabulary-with-its-questions.md) | In progress |  |
+| 0077 | [A property may say how its value is shown](0077-a-property-may-say-how-its-value-is-shown.md) | In progress |  |
 
 ### [extraction](../design/extraction.md)
 
 | | Record | Status | Overtaken |
 |---|---|---|---|
 | 0006 | [Ontology scale and the extraction prompt](0006-ontology-scale-and-the-prompt.md) | Superseded | fully (by 0044) |
+| 0076 | [A model reply points to each source mention](0076-a-model-reply-points-to-each-source-mention.md) | Proposed |  |
 
 ### [identity](../design/identity.md)
 
@@ -57,7 +59,7 @@ By domain; the domains are the files of [../design/](../design/README.md). **Sta
 |---|---|---|---|
 | 0041 | [A name is a claim about an entity](0041-a-name-is-a-claim-about-an-entity.md) | In progress |  |
 | 0071 | [A source may declare its names identities](0071-a-source-may-declare-its-names-identities.md) | Implemented |  |
-| 0077 | [A link between two entities is written by id](0077-a-link-between-two-entities-is-written-by-id.md) | In progress |  |
+| 0081 | [A link between two entities is written by id](0081-a-link-between-two-entities-is-written-by-id.md) | In progress |  |
 
 ### [time](../design/time.md)
 
@@ -76,7 +78,7 @@ By domain; the domains are the files of [../design/](../design/README.md). **Sta
 | 0010 | [An unnamed relation stays empty](0010-no-relation-is-no-relation.md) | Implemented | partly (by 0044) |
 | 0037 | [A relation carries its own attributes](0037-a-relation-carries-its-own-attributes.md) | In progress | partly (by 0044) |
 | 0048 | [Provenance references stay inside the knowledge base](0048-provenance-references-stay-inside-the-knowledge-base.md) | Implemented |  |
-| 0070 | [A role word speaks while its chunk is live](0070-a-role-word-speaks-while-its-chunk-is-live.md) | In progress |  |
+| 0070 | [A role word speaks while its chunk is live](0070-a-role-word-speaks-while-its-chunk-is-live.md) | Implemented |  |
 
 ### [governance](../design/governance.md)
 
@@ -89,7 +91,7 @@ By domain; the domains are the files of [../design/](../design/README.md). **Sta
 | 0027 | [An automatic merge is gated by what it can undo](0027-an-automatic-merge-is-gated-by-what-it-can-undo.md) | Implemented |  |
 | 0028 | [The adjudicator looks before it asks](0028-the-adjudicator-looks-before-it-asks.md) | Implemented |  |
 | 0043 | [Every review queue is governed](0043-every-review-queue-is-governed.md) | Accepted |  |
-| 0076 | [A token agent acts on Review under a ruled table](0076-a-token-agent-acts-on-review-under-a-ruled-table.md) | In progress |  |
+| 0080 | [A token agent acts on Review under a ruled table](0080-a-token-agent-acts-on-review-under-a-ruled-table.md) | In progress |  |
 
 ### [rules](../design/rules.md)
 
@@ -120,6 +122,8 @@ By domain; the domains are the files of [../design/](../design/README.md). **Sta
 | 0072 | [A source checkpoint ends at a timestamp boundary](0072-a-source-checkpoint-ends-at-a-timestamp-boundary.md) | Implemented |  |
 | 0074 | [A Google Drive source is connected by a person](0074-a-google-drive-source-is-connected-by-a-person.md) | Implemented |  |
 | 0075 | [A ticket source says in the API where its reading stopped](0075-a-ticket-source-says-where-its-reading-stopped.md) | Implemented |  |
+| 0078 | [A pushed document may say where it lives](0078-a-pushed-document-may-say-where-it-lives.md) | Proposed |  |
+| 0079 | [A source may say a new version replaces the old](0079-a-source-may-say-a-new-version-replaces-the-old.md) | Proposed |  |
 
 ### [lakehouse-and-actions](../design/lakehouse-and-actions.md)
 

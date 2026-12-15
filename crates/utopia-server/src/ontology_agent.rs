@@ -957,7 +957,7 @@ pub async fn adopt(
     adopt_as(state, kb_id, section, key, edits, actor, None).await
 }
 
-/// 人批准令牌 agent 的一条采纳提议（0076）：跑的就是 [`adopt`] 的那一段，actor 是批准的
+/// 人批准令牌 agent 的一条采纳提议（0080）：跑的就是 [`adopt`] 的那一段，actor 是批准的
 /// 这个人，只在审计 detail 里多写一个 `agent_proposal`（提议在台账里的 id）
 pub async fn adopt_for_proposal(
     state: &AppState,
@@ -998,7 +998,7 @@ async fn adopt_as(
         }
     };
     tx.commit().await?;
-    // 人批准令牌 agent 的一条提议时带着提议的 id（0076）：采纳是这个人的，审计行里看得出
+    // 人批准令牌 agent 的一条提议时带着提议的 id（0080）：采纳是这个人的，审计行里看得出
     // 是从哪条提议来的。人自己采纳时没有这个键，detail 与从前一个键不差
     if let Some(proposal) = proposal {
         detail["agent_proposal"] = json!(proposal);

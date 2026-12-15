@@ -1,4 +1,4 @@
-//! 按 id 在两个已有实体之间写一条关系（0077）。
+//! 按 id 在两个已有实体之间写一条关系（0081）。
 //!
 //! 今天每条事实都经抽取进来，两端**按名字**消解；名字正是出问题的地方——一个名字底下
 //! 三百多个实体时，「这一个指的是那个词条」没法用一句话说出来。这里两端都是调用方给的
@@ -25,7 +25,7 @@ pub struct Linked {
 }
 
 /// 链接用的关系：这个库里已有的、kind 是 relation 的谓词。路由不建谓词——用哪一个关系
-/// 是本体的决定（0077 决定 2）。函数性的谓词也拒：写进去要做时态对账、可能关上别的事实，
+/// 是本体的决定（0081 决定 2）。函数性的谓词也拒：写进去要做时态对账、可能关上别的事实，
 /// 那不是「加一条链接」能顺手做的事
 async fn link_predicate(conn: &mut sqlx::PgConnection, kb_id: Uuid, key: &str) -> AppResult<Uuid> {
     let row: Option<(Uuid, String, bool, bool)> = sqlx::query_as(
@@ -123,7 +123,7 @@ async fn write_on(
     })
 }
 
-/// 人亲手写一条链接（0077 决定 6）：事实和审计行（`fact.linked`，actor 是这个人）在一个
+/// 人亲手写一条链接（0081 决定 6）：事实和审计行（`fact.linked`，actor 是这个人）在一个
 /// 事务里。没有台账行——台账记的是令牌 agent 做了什么，人的写入从来不在里面
 pub async fn link_as_person(
     pool: &PgPool,
@@ -153,7 +153,7 @@ pub async fn link_as_person(
     Ok(linked)
 }
 
-/// 经令牌写一条链接（0077 决定 4）：事实、台账行（`fact.link`，`applied`）、审计行在一个
+/// 经令牌写一条链接（0081 决定 4）：事实、台账行（`fact.link`，`applied`）、审计行在一个
 /// 事务里，要么都在要么都不在。台账的 payload 存着 `fact_id` 和 `created`，整批撤回只认它们
 pub async fn link_as_token(
     pool: &PgPool,
@@ -234,7 +234,7 @@ pub async fn batch_links(
     Ok(Some(facts))
 }
 
-/// 收回一批里的一条链接（0077 决定 5）：事实还活着就 `temporal::retract`（与拒绝同一个
+/// 收回一批里的一条链接（0081 决定 5）：事实还活着就 `temporal::retract`（与拒绝同一个
 /// 收回），台账行（`fact.link.revert`）与审计行带同一个 `batch_id`，都在一个事务里。
 /// 已经不在了（被人拒了、被撤过）是 `already_decided`，什么都不写
 pub async fn revert_link(

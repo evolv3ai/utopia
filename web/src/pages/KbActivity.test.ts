@@ -59,7 +59,7 @@ it("shows zero records after a successful empty response", () => {
   expect(html).not.toContain('role="alert"');
 });
 
-// 令牌分开的一对（0076）：actor 是主人，另带令牌的 id、名字快照，和调用方自己报的客户端
+// 令牌分开的一对（0080）：actor 是主人，另带令牌的 id、名字快照，和调用方自己报的客户端
 const tokenKeep: AuditEvent = {
   id: "019a0000-0000-7000-8000-000000000001",
   action: "review.keep",
@@ -113,11 +113,11 @@ it("uses the removed-user wording before via when the owner's name is gone", () 
   expect(rows).toContain(`${S.kbset.deletedUser} via graph-curator`);
 });
 
-// 令牌成批调用的一笔（0076）：另带服务端发的那一批的号
+// 令牌成批调用的一笔（0080）：另带服务端发的那一批的号
 const batchId = "019a0000-0000-7000-8000-0000a1b2c3d4";
 
 /** 令牌写进 Activity 的每一种事件：落地的四种动作、留成提议的那一种，以及 Review 其余
- *  各档直接落地的操作留下的四种审计动作（0076） */
+ *  各档直接落地的操作留下的四种审计动作（0080） */
 const TOKEN_ACTIONS = [
   "review.keep",
   "review.merge",
@@ -185,7 +185,7 @@ it("shows a proposal of every operation as owner via the token name stored with 
   }
 });
 
-/** 人答令牌提议的一行（0076 决定 8）：actor 是这个人，服务端从台账读出提议它的令牌与主人 */
+/** 人答令牌提议的一行（0080 决定 8）：actor 是这个人，服务端从台账读出提议它的令牌与主人 */
 function answeredBy(
   action: string,
   detail: Record<string, unknown>,

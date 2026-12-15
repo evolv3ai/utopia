@@ -65,7 +65,7 @@ const renderAnswerable = (a: TokenAgentAction) =>
     createElement(TokenAgentRow, { a, onApprove: noop, onDecline: noop, onPick: noop }),
   );
 
-/** Review 其余各档里只能提议的十二种操作（0076）：令牌的调用什么都不改，只留一条提议 */
+/** Review 其余各档里只能提议的十二种操作（0080）：令牌的调用什么都不改，只留一条提议 */
 const PROPOSE_ONLY = [
   "fact.confirm",
   "fact.reject",

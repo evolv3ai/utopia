@@ -2,7 +2,7 @@ import type { TokenAgentAction } from "../api";
 import { S } from "../i18n";
 import { Button, CARD_ACTIONS, Checkbox, Status, cn, localDate, type ChipTone } from "../ui";
 
-/* ---------- 令牌 agent 的一笔（0076） ----------
+/* ---------- 令牌 agent 的一笔（0080） ----------
    某个人的一枚令牌对 Review 做的动作。它不是治理 agent 的行，也不是人亲手做的：
    写成「主人 via 令牌名」，与点头卡片上 remember 的写法一致。下面几个纯函数
    Review 的 Agent 一档与库设置的 Activity 共用，两处说的是同一句话 */
@@ -23,7 +23,7 @@ export function tokenProposalLabel(operation: string): string {
   return S.review.tokenProposes[operation] ?? tokenOperationLabel(operation);
 }
 
-/** 一种操作要做的那个动作（0076）：键是「操作:动作」。不认得的原样写出来 */
+/** 一种操作要做的那个动作（0080）：键是「操作:动作」。不认得的原样写出来 */
 export function tokenActionLabel(operation: string, action: string): string {
   return S.review.tokenActions[`${operation}:${action}`] ?? action;
 }

@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use utopia_core::models::{
     ChunkFactView, EntityFact, EntityHistoryEvent, EntityType, EvidenceView, FactQualifier,
-    FactReviewItem, GraphChange, GraphEdge, GraphNode, RelationType, StatementQualifier,
+    FactReviewItem, GraphChange, GraphEdge, GraphNode, InstanceFact, RelationType,
+    StatementQualifier,
 };
 use utopia_core::{AppError, AppResult};
 use uuid::Uuid;
@@ -1305,6 +1306,12 @@ pub async fn add_evidence_located(
     Ok(())
 }
 
+const NODE_COLUMNS_BEFORE_DEGREE: &str = "e.id, e.canonical_name AS name, t.key AS type_key,
+        t.label AS type_label,
+        coalesce(t.color, '#94a3b8') AS color,
+        coalesce(t.shape, 'circle') AS shape,
+        e.disambiguator";
+
 /// 所有图查询共用的取节点语句。
 ///
 /// **LEFT JOIN，不是 JOIN**（0009）。没判出类型的实体照样是图上的节点：它有名字、
@@ -1326,14 +1333,42 @@ fn node_sql(as_of: Option<usize>, owner: Option<usize>) -> String {
     // 名字事实不算度数（0041）：每个实体至少有一个名字，数进去所有节点一起变大一号
     let not_name = crate::names::not_a_name("f");
     format!(
-        "SELECT e.id, e.canonical_name AS name, t.key AS type_key,
-        t.label AS type_label,
-        coalesce(t.color, '#94a3b8') AS color,
-        coalesce(t.shape, 'circle') AS shape,
-        e.disambiguator,
+        "SELECT {NODE_COLUMNS_BEFORE_DEGREE},
         (SELECT count(*) FROM facts f
          WHERE f.kb_id = e.kb_id AND ({subject} = e.id OR {object} = e.id) AND {held} AND {not_name}) AS degree
      FROM entities e LEFT JOIN entity_types t ON t.id = e.type_id"
+    )
+}
+
+/// 概览的取节点语句。回放时沿用 `node_sql` 逐实体数；「现在」则把全库的度数一趟数完再连到实体上：
+/// 逐个实体去查事实，在几十万实体的库里跑了六分钟也没跑完。
+fn overview_nodes_sql(replay: bool) -> String {
+    let visible = crate::record_axis::entity_visible_at("e", replay.then_some(3));
+    if replay {
+        return format!(
+            "{} WHERE e.kb_id = $1 AND {visible} ORDER BY degree DESC, e.created_at LIMIT $2",
+            node_sql(Some(3), Some(3)),
+        );
+    }
+    let held = crate::record_axis::facts_held_at("f", None);
+    let not_name = crate::names::not_a_name("f");
+    // 宾语就是主语的事实在这个节点上是一条边，不是两条
+    format!(
+        "WITH degrees AS (
+           SELECT ends.id, count(*) AS degree FROM (
+             SELECT f.subject_id AS id FROM facts f
+              WHERE f.kb_id = $1 AND {held} AND {not_name}
+             UNION ALL
+             SELECT f.object_id FROM facts f
+              WHERE f.kb_id = $1 AND {held} AND {not_name}
+                AND f.object_id IS NOT NULL AND f.object_id <> f.subject_id
+           ) ends GROUP BY ends.id)
+         SELECT {NODE_COLUMNS_BEFORE_DEGREE}, coalesce(d.degree, 0) AS degree
+           FROM entities e
+           LEFT JOIN degrees d ON d.id = e.id
+           LEFT JOIN entity_types t ON t.id = e.type_id
+          WHERE e.kb_id = $1 AND {visible}
+          ORDER BY degree DESC, e.created_at LIMIT $2"
     )
 }
 
@@ -1356,16 +1391,12 @@ pub async fn overview(
     at: Option<chrono::DateTime<chrono::Utc>>,
     as_of: Option<chrono::DateTime<chrono::Utc>>,
 ) -> AppResult<(Vec<GraphNode>, Vec<GraphEdge>, i64, i64)> {
-    let nodes: Vec<GraphNode> = sqlx::query_as(&format!(
-        "{} WHERE e.kb_id = $1 AND {visible} ORDER BY degree DESC, e.created_at LIMIT $2",
-        node_sql(as_of.map(|_| 3), as_of.map(|_| 3)),
-        visible = crate::record_axis::entity_visible_at("e", as_of.map(|_| 3)),
-    ))
-    .bind(kb_id)
-    .bind(limit)
-    .bind(as_of)
-    .fetch_all(pool)
-    .await?;
+    let nodes: Vec<GraphNode> = sqlx::query_as(&overview_nodes_sql(as_of.is_some()))
+        .bind(kb_id)
+        .bind(limit)
+        .bind(as_of)
+        .fetch_all(pool)
+        .await?;
 
     let ids: Vec<Uuid> = nodes.iter().map(|n| n.id).collect();
     let edges = edges_among(pool, kb_id, &ids, at, as_of).await?;
@@ -1632,6 +1663,45 @@ pub async fn profile_distances(
     Ok(rows)
 }
 
+/// `search_entities` 的名字条件，写成 `e` 的 id 集合。`names` 是精确名字列表的参数位。
+///
+/// 规范名与别名各是一个 id 集合，各走各的索引（`entities_kb_name_idx`、`facts_value_text_idx`）。写成 `OR` 的话一边是子查询，
+/// 规划器只能把库里的实体扫一遍，或把所有库的事实扫一遍。
+/// 规范名那些索引只收没被合并的实体：不回放时这与 `visible` 是一回事，带上它；回放时被并者当时还在，不能带，那一支退回按库扫。
+/// 精确时 `$2` 绑着不用，参数位不挪
+fn search_matches_sql(exact: bool, replay: bool, names: usize) -> String {
+    let unmerged = if replay {
+        ""
+    } else {
+        " AND x.merged_into IS NULL"
+    };
+    if exact {
+        return format!(
+            "e.id IN (SELECT x.id FROM entities x
+                       WHERE x.kb_id = $1 AND lower(x.canonical_name) = ANY(${names}){unmerged}
+                      UNION ALL {})",
+            crate::names::named_ids(1, names),
+        );
+    }
+    format!(
+        "e.id IN (SELECT x.id FROM entities x
+                   WHERE x.kb_id = $1 AND lower(x.canonical_name) LIKE lower($2){unmerged}
+                  UNION ALL {})",
+        crate::names::names_like_ids(1, 2),
+    )
+}
+
+/// `search_entities` 的数量语句：名字列表在 `$3`，时刻（只在回放时）在 `$4`
+fn search_count_sql(exact: bool, replay: bool) -> String {
+    format!(
+        "SELECT count(*) FROM entities e
+          WHERE e.kb_id = $1 AND {visible}
+            AND {matches}",
+        visible = crate::record_axis::entity_visible_at("e", replay.then_some(4)),
+        matches = search_matches_sql(exact, replay, 3),
+    )
+}
+
 /// 按名字找实体。**一并回总数**——「宁分勿合」本来就会造出一堆同名，
 /// 固定十条的时候，想找的那个可能根本不在这十条里而界面上看不出来。
 ///
@@ -1651,35 +1721,13 @@ pub async fn search_entities(
     exact: bool,
 ) -> AppResult<(Vec<GraphNode>, i64)> {
     let pattern = format!("%{}%", text.trim());
-    let named = crate::names::has_name_like("e", 2);
     // 同名的键与召回同一种写法（`resolution` 里 `has_name_in` 的用法）：规整之后小写
     let folded_name = vec![crate::resolution::normalize_name(text).to_lowercase()];
     // 不回放时 SQL 里没有时刻参数，与从前逐字相同；回放时才多绑一个
     let visible = |param: usize| crate::record_axis::entity_visible_at("e", as_of.map(|_| param));
     let rewind = as_of.map(|_| 6);
     let same_name = crate::names::has_name_in("e", 1, 5);
-    // 精确时把规范名与别名写成一个 id 集合，各走各的索引（`entities_kb_name_idx`、
-    // `facts_value_text_idx`）。写成 `OR` 的话一边是子查询，规划器只能把库里的实体扫一遍。
-    // 规范名那个索引只收没被合并的实体：不回放时这与 `visible` 是一回事，带上它；回放时
-    // 被并者当时还在，不能带，那一支退回按库扫。`$2` 绑着不用，参数位不挪
-    let exactly_named = |names: usize| {
-        format!(
-            "e.id IN (SELECT x.id FROM entities x
-                       WHERE x.kb_id = $1 AND lower(x.canonical_name) = ANY(${names}){unmerged}
-                      UNION ALL {aliases})",
-            unmerged = if as_of.is_none() {
-                " AND x.merged_into IS NULL"
-            } else {
-                ""
-            },
-            aliases = crate::names::named_ids(1, names),
-        )
-    };
-    let matches = if exact {
-        exactly_named(5)
-    } else {
-        format!("(e.canonical_name ILIKE $2 OR {named})")
-    };
+    let replay = as_of.is_some();
     let sql = format!(
         "{} WHERE e.kb_id = $1 AND {visible}
          AND {matches}
@@ -1687,8 +1735,11 @@ pub async fn search_entities(
                   degree DESC, e.canonical_name, e.id LIMIT $3 OFFSET $4",
         node_sql(rewind, rewind),
         visible = visible(6),
+        matches = search_matches_sql(exact, replay, 5),
     );
+    // 子串搜索不复用预备语句：通用计划不看模式，一两个字的片段也会把三元组索引整个走一遍
     let mut nodes_query = sqlx::query_as::<_, GraphNode>(&sql)
+        .persistent(exact)
         .bind(kb_id)
         .bind(&pattern)
         .bind(limit)
@@ -1698,19 +1749,9 @@ pub async fn search_entities(
         nodes_query = nodes_query.bind(t);
     }
     let nodes: Vec<GraphNode> = nodes_query.fetch_all(pool).await?;
-    // 数量那条的名字列表在 `$3`，时刻挪到 `$4`
-    let count_matches = if exact {
-        exactly_named(3)
-    } else {
-        format!("(e.canonical_name ILIKE $2 OR {named})")
-    };
-    let count_sql = format!(
-        "SELECT count(*) FROM entities e
-          WHERE e.kb_id = $1 AND {visible}
-            AND {count_matches}",
-        visible = visible(4),
-    );
+    let count_sql = search_count_sql(exact, replay);
     let mut count_query = sqlx::query_as::<_, (i64,)>(&count_sql)
+        .persistent(exact)
         .bind(kb_id)
         .bind(&pattern)
         .bind(&folded_name);
@@ -1930,6 +1971,125 @@ pub async fn entity_detail(
     }
 
     Ok((node, facts))
+}
+
+/// 本体编辑器实例溯源：一页实例里每个实例的前 `limit` 条事实（紧凑行）。
+///
+/// 口径与实体面板的 [`entity_detail`] 同一套：名字事实不列（`not_a_name`）、
+/// 开放陈述照原文说法显示（`fact_surface_predicate`）、区间按世界轴读。
+/// 一页 12 个实例 × 每人 3 条 = 36 行，一个查询带出；
+/// 证据不在这里，由调用方拿 fact_id 批量走 [`first_live_evidence`]。
+pub async fn instance_facts(
+    pool: &PgPool,
+    kb_id: Uuid,
+    entity_ids: &[Uuid],
+    limit: i64,
+) -> AppResult<Vec<InstanceFact>> {
+    if entity_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<InstanceFact> = sqlx::query_as(&format!(
+        "SELECT e.id AS entity_id, f.id,
+                CASE WHEN f.subject_id = e.id THEN 'out' ELSE 'in' END AS direction,
+                COALESCE(r.key, fact_surface_predicate(f.id)) AS predicate_key,
+                COALESCE(r.label, fact_surface_predicate(f.id)) AS predicate_label,
+                o.id AS other_id, o.canonical_name AS other_name, ot.label AS other_type,
+                f.object_value, {holds_from} AS holds_from, {holds_to} AS holds_to,
+                f.confidence,
+                (SELECT count(*) FROM fact_evidence fe WHERE fe.fact_id = f.id) AS evidence_count,
+                (f.supersedes IS NOT NULL) AS corrected
+           FROM entities e
+           JOIN LATERAL (
+                SELECT f.id, f.subject_id, f.object_id, f.object_value, f.predicate_id,
+                       f.confidence, f.supersedes, f.valid_from, f.valid_to, f.attested_from,
+                       f.attested_to, f.valid_from_precision, f.valid_to_precision
+                  FROM facts f
+                 WHERE f.kb_id = e.kb_id
+                   AND (f.subject_id = e.id OR f.object_id = e.id)
+                   AND {held}
+                   AND {hold}
+                   AND NOT {represented}
+                   AND {not_name}
+                 ORDER BY f.valid_from NULLS LAST, f.recorded_at, f.id
+                 LIMIT {limit}
+                ) f ON true
+           LEFT JOIN relation_types r ON r.id = f.predicate_id
+           LEFT JOIN entities o
+             ON o.id = CASE WHEN f.subject_id = e.id THEN f.object_id ELSE f.subject_id END
+           LEFT JOIN entity_types ot ON ot.id = o.type_id
+          WHERE e.id = ANY($1) AND e.kb_id = $2 AND e.merged_into IS NULL
+          ORDER BY lower(e.canonical_name), e.id, f.id",
+        held = crate::record_axis::facts_held_at("f", None),
+        hold = crate::world_axis::facts_hold_at("f", 3),
+        represented = represented_by_typed("f"),
+        not_name = crate::names::not_a_name("f"),
+        holds_from = crate::world_axis::facts_holds_from("f"),
+        holds_to = crate::world_axis::facts_holds_to("f"),
+        limit = limit,
+    ))
+    .bind(entity_ids)
+    .bind(kb_id)
+    .bind(Option::<chrono::DateTime<chrono::Utc>>::None)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// 一条关系的实例：以它为谓词的事实页（本体编辑器关系面板实例溯源）。
+///
+/// 关系（宾语是实体）与属性（宾语是字面值）同表，两者通吃——前者是主语→宾语对，
+/// 后者是主语→值。口径与 [`instance_facts`] 同一套（活断言、世界轴区间、
+/// 排除已被类型化行代表的开放陈述与名字事实），另加一档 `layer` 判断：
+/// 开放陈述（谓词是文档原话）只算"开放谓词"关系；类型化事实（谓词是本体关系）
+/// 才真挂在本体关系下。
+pub async fn facts_by_predicate(
+    pool: &PgPool,
+    kb_id: Uuid,
+    relation_id: Uuid,
+    limit: i64,
+    offset: i64,
+) -> AppResult<(Vec<InstanceFact>, i64)> {
+    let rows: Vec<InstanceFact> = sqlx::query_as(&format!(
+        "SELECT s.id AS entity_id, s.canonical_name AS subject_name, f.id, 'out' AS direction,
+                r.key AS predicate_key, r.label AS predicate_label,
+                o.id AS other_id, o.canonical_name AS other_name, ot.label AS other_type,
+                f.object_value, {holds_from} AS holds_from, {holds_to} AS holds_to,
+                f.confidence,
+                (SELECT count(*) FROM fact_evidence fe WHERE fe.fact_id = f.id) AS evidence_count,
+                (f.supersedes IS NOT NULL) AS corrected
+           FROM facts f
+           JOIN relation_types r ON r.id = $2
+           JOIN entities s ON s.id = f.subject_id
+           LEFT JOIN entities o ON o.id = f.object_id
+           LEFT JOIN entity_types ot ON ot.id = o.type_id
+          WHERE f.kb_id = $1 AND f.predicate_id = $2
+            AND {held}
+            AND {hold}
+            AND {not_name}
+          ORDER BY f.valid_from NULLS LAST, f.recorded_at, f.id
+          LIMIT $4 OFFSET $5",
+        held = crate::record_axis::facts_held_at("f", None),
+        hold = crate::world_axis::facts_hold_at("f", 3),
+        not_name = crate::names::not_a_name("f"),
+        holds_from = crate::world_axis::facts_holds_from("f"),
+        holds_to = crate::world_axis::facts_holds_to("f"),
+    ))
+    .bind(kb_id)
+    .bind(relation_id)
+    .bind(Option::<chrono::DateTime<chrono::Utc>>::None)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(pool)
+    .await?;
+    let (total,): (i64,) = sqlx::query_as(&format!(
+        "SELECT count(*) FROM facts f WHERE f.kb_id = $1 AND f.predicate_id = $2 AND {held}",
+        held = crate::record_axis::facts_held_at("f", None),
+    ))
+    .bind(kb_id)
+    .bind(relation_id)
+    .fetch_one(pool)
+    .await?;
+    Ok((rows, total))
 }
 
 /// 人工修正实体的类型或名字。返回 (改前快照, 改后状态)——调用方据此记审计台账。
@@ -2259,7 +2419,7 @@ pub async fn low_confidence_facts(
     Ok(rows)
 }
 
-/// [`low_confidence_facts`] 翻到底一共多少行（0076：列表响应里的 `total`）。WHERE 是列表
+/// [`low_confidence_facts`] 翻到底一共多少行（0080：列表响应里的 `total`）。WHERE 是列表
 /// 自己的那一句，**没有** `derived_by_rule IS NULL`：列表列出推出来的事实，这里就数它们。
 /// `counts.lowconf`（徽标）不数推出来的，两个数因此可以不等
 pub async fn low_confidence_facts_total(pool: &PgPool, kb_id: Uuid, below: f32) -> AppResult<i64> {
@@ -2318,7 +2478,7 @@ pub async fn stale_facts(
     Ok(rows)
 }
 
-/// [`stale_facts`] 翻到底一共多少行（0076：列表响应里的 `total`）。判据与列表同一套
+/// [`stale_facts`] 翻到底一共多少行（0080：列表响应里的 `total`）。判据与列表同一套
 /// （`review::unconfirmed_fact`，列表的 WHERE 是它逐句展开的样子），内连接主语实体也照列表
 pub async fn stale_facts_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar(&format!(
@@ -2403,12 +2563,12 @@ pub async fn document_extractions(
                 f.object_id, COALESCE(o.canonical_name, f.object_value #>> '{value}') AS object,
                 f.valid_from, f.valid_to, f.confidence
          FROM fact_evidence fe
-         JOIN chunks c ON c.id = fe.chunk_id AND c.document_id = $1
-              AND c.superseded_at IS NULL
+         JOIN chunks c ON c.id = fe.chunk_id AND c.superseded_at IS NULL
          JOIN facts f ON f.id = fe.fact_id AND f.invalidated_at IS NULL
          JOIN entities s ON s.id = f.subject_id
          LEFT JOIN relation_types r ON r.id = f.predicate_id
          LEFT JOIN entities o ON o.id = f.object_id
+         WHERE fe.document_id = $1
          ORDER BY c.seq, f.recorded_at",
     )
     .bind(document_id)
@@ -2474,6 +2634,80 @@ pub async fn first_live_evidence(
                     filename: r.filename,
                 },
                 r.quote,
+            )
+        })
+        .collect())
+}
+
+/// 一批事实各自的第一条有效证据，完整 [`EvidenceView`] 形状（本体编辑器实例溯源用）。
+///
+/// 与单条 [`fact_evidence`] 的投影一致（引文、块、文档、版本、stale、origin），
+/// 但「一条只取第一条」：实例列表一页几十行，每行展开几张卡就够读的，
+/// 全量回放是单条路径的职责。没有活证据的事实不在结果里——与对话引用的
+/// [`first_live_evidence`] 同一收法，UI 对缺失的事实显示「无证据」。
+pub async fn evidence_for_facts(
+    pool: &PgPool,
+    kb_id: Uuid,
+    fact_ids: &[Uuid],
+) -> AppResult<Vec<(Uuid, EvidenceView)>> {
+    if fact_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        fact_id: Uuid,
+        proposed_predicate: Option<String>,
+        quote: Option<String>,
+        chunk_id: Uuid,
+        document_id: Uuid,
+        filename: String,
+        seq: i32,
+        doc_version: i32,
+        stale: bool,
+        document_deleted: bool,
+        origin: String,
+        origin_model: Option<String>,
+        anchor: Option<serde_json::Value>,
+    }
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT DISTINCT ON (fe.fact_id) fe.fact_id, fe.proposed_predicate,
+                NULLIF(btrim(fe.quote), '') AS quote, fe.chunk_id, c.document_id, d.filename,
+                c.seq, c.doc_version,
+                c.doc_version < COALESCE(
+                    (SELECT MAX(version) FROM document_versions dv
+                     WHERE dv.document_id = c.document_id), 1) AS stale,
+                d.deleted_at IS NOT NULL AS document_deleted,
+                c.origin, c.origin_model, c.anchor
+           FROM fact_evidence fe
+           JOIN chunks c ON c.id = fe.chunk_id
+           JOIN documents d ON d.id = c.document_id
+          WHERE fe.fact_id = ANY($1) AND d.kb_id = $2
+            AND c.superseded_at IS NULL AND d.deleted_at IS NULL
+          ORDER BY fe.fact_id, COALESCE(d.doc_time, d.created_at), d.id, c.seq, c.id",
+    )
+    .bind(fact_ids)
+    .bind(kb_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                r.fact_id,
+                EvidenceView {
+                    proposed_predicate: r.proposed_predicate,
+                    quote: r.quote,
+                    chunk_id: r.chunk_id,
+                    document_id: r.document_id,
+                    filename: r.filename,
+                    seq: r.seq,
+                    doc_version: r.doc_version,
+                    stale: r.stale,
+                    document_deleted: r.document_deleted,
+                    origin: r.origin,
+                    origin_model: r.origin_model,
+                    anchor: r.anchor,
+                },
             )
         })
         .collect())
@@ -2967,3 +3201,11 @@ mod temporal_shape_tests {
         .is_ok());
     }
 }
+
+#[cfg(test)]
+#[path = "graph_overview_plan_tests.rs"]
+mod overview_plan_tests;
+
+#[cfg(test)]
+#[path = "graph_search_plan_tests.rs"]
+mod search_plan_tests;

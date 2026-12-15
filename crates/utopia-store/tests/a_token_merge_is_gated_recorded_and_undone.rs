@@ -1,7 +1,7 @@
-//! 令牌 agent 的合并与撤回（0076），打在真库上：路由还没开之前，先在 store 里把这一刀
+//! 令牌 agent 的合并与撤回（0080），打在真库上：路由还没开之前，先在 store 里把这一刀
 //! 站得住的五件事钉住。
 //!
-//! 1. **台账装得下**：迁移 0129 加的七列与「一个目标一条开着的提议」的部分唯一索引，
+//! 1. **台账装得下**：迁移 0133 加的七列与「一个目标一条开着的提议」的部分唯一索引，
 //!    重放是空操作
 //! 2. **合并与它的两行一起落**：闸门放行的令牌合并，合并、审核行、台账行（`applied`，
 //!    指着这次合并）、审计行在同一个事务里；读不到令牌的名字就什么都不落；合并提交之后
@@ -36,7 +36,7 @@ use utopia_store::token_agent_actions::{self, TokenAgentAction, TokenWrite, Toke
 use uuid::Uuid;
 
 const MIGRATION: &str = include_str!(
-    "../../../migrations/0129_a_token_agent_action_keeps_its_reason_its_batch_its_merge_and_its_later_state.sql"
+    "../../../migrations/0133_a_token_agent_action_keeps_its_reason_its_batch_its_merge_and_its_later_state.sql"
 );
 
 /// 本文件里连库的测试一个一个跑（每个 `#[tokio::test]` 有自己的运行时，tokio 的 Mutex
@@ -449,7 +449,7 @@ fn assert_restored(
     assert_eq!(is.len(), was.len() + 1, "{what}: no row is duplicated");
 }
 
-// ───────────────────────── 1. 迁移 0129 ─────────────────────────
+// ───────────────────────── 1. 迁移 0133 ─────────────────────────
 
 /// 全库结构的一份快照，一行一个对象。与 `a_second_migration_run_changes_no_schema`
 /// 同一份查询：直接读 `pg_catalog`，表、列、索引、约束各一类
@@ -611,13 +611,13 @@ async fn the_ledger_shape(pool: &PgPool, b: &Base) -> anyhow::Result<()> {
     let new: Vec<&String> = after.iter().filter(|l| !before.contains(l)).collect();
     assert!(
         before == after,
-        "replaying migration 0129 changed the schema\nonly before: {gone:#?}\nonly after: {new:#?}"
+        "replaying migration 0133 changed the schema\nonly before: {gone:#?}\nonly after: {new:#?}"
     );
     Ok(())
 }
 
 #[tokio::test]
-async fn migration_0129_adds_the_ledger_columns_and_the_open_proposal_index_and_replays_as_a_no_op(
+async fn migration_0133_adds_the_ledger_columns_and_the_open_proposal_index_and_replays_as_a_no_op(
 ) -> anyhow::Result<()> {
     let Some(url) = utopia_store::test_db::url() else {
         return Ok(());

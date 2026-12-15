@@ -1,4 +1,4 @@
-//! Review 的 MCP 工具（0076 决定 2）：`review_list`、`review_item`、`review_ontology_list`、
+//! Review 的 MCP 工具（0080 决定 2）：`review_list`、`review_item`、`review_ontology_list`、
 //! `review_ontology`、`review_keep`、
 //! `review_merge`、`review_revert`、`review_batch`，以及只能提议的 `review_defect`、
 //! `review_fact`、`review_conflict`、`review_violation`、`review_errata`、`review_alignment`。
@@ -33,7 +33,7 @@
 //! 共用，而助手不该拿到任何 Review 工具。这几个工具的定义与派发只在这个文件里，
 //! 由 `mcp.rs` 接进 `tools/list` 与 `tools/call`。
 //!
-//! 标注（`readOnlyHint` 之类）只是给客户端的提示，服务端没有一条路径读它们（0076 决定 3）。
+//! 标注（`readOnlyHint` 之类）只是给客户端的提示，服务端没有一条路径读它们（0080 决定 3）。
 
 use serde_json::{json, Value};
 use utopia_core::AppError;
@@ -129,7 +129,7 @@ fn writes(name: &str) -> bool {
 /// `target`（两个实体）。两种给法是哪一种、给全了没有，由 [`call`] 看——`required`
 /// 表达不了「二选一」
 ///
-/// `review_revert` 的说明**不许把撤回说成完全复原**（0076）：它只把图放回去，合并还在时
+/// `review_revert` 的说明**不许把撤回说成完全复原**（0080）：它只把图放回去，合并还在时
 /// 推出的派生、记下的违规、导出的东西、答出去的话都不收回；没有类型的存活方留着拿到的
 /// 类型，存活的事实留着抄给它的陈述来源。这三句写在说明里，对面的 agent 读得到。
 /// 它同样**没有必填参数**：`merge_id`（一次合并）与 `batch_id`（一批）正好给一个，

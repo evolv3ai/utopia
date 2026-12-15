@@ -1467,7 +1467,7 @@ pub async fn list_conflicts(
     Ok(rows)
 }
 
-/// [`list_conflicts`] 翻到底一共多少行（0076：列表响应里的 `total`）。内连接与列表相同——
+/// [`list_conflicts`] 翻到底一共多少行（0080：列表响应里的 `total`）。内连接与列表相同——
 /// 两条事实、两个主语、旧事实的谓词——所以旧事实没有谓词的冲突，列表不列，这里也不数；
 /// `counts.conflicts` 只数 `fact_conflicts`，两个数在那种行上不等
 pub async fn list_conflicts_total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {

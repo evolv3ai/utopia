@@ -1095,11 +1095,9 @@ pub async fn finish_processing_if_current(
     .execute(&mut *tx)
     .await?;
     if graph_status == Some("queued") {
-        crate::jobs::enqueue_with_max_attempts_tx(
+        crate::jobs::enqueue_extraction_tx(
             &mut tx,
-            "extract_document",
             serde_json::json!({ "document_id": input.document.id }),
-            3,
         )
         .await?;
     }
@@ -1146,6 +1144,17 @@ pub async fn delete(
     if hit.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
+    // 排着的抽取任务直接停下：文档已删，认领后也只会空转到结束，白占 worker 名额。
+    // 跑着的不动——worker 手里那份到下一个 chunk 才发现文档没了，自己会结束，
+    // 这里改了行也停不住它。用 failed 而不是 DELETE：失败任务留痕、看得见停因
+    sqlx::query(
+        "UPDATE jobs SET status = 'failed', last_error = 'document deleted', updated_at = now()
+          WHERE kind = 'extract_document' AND payload->>'document_id' = $1
+            AND status = 'queued'",
+    )
+    .bind(id.to_string())
+    .execute(&mut *tx)
+    .await?;
     let chunks: Vec<(Uuid,)> = sqlx::query_as(
         "UPDATE chunks SET superseded_at = now()
           WHERE document_id = $1 AND superseded_at IS NULL RETURNING id",
@@ -1163,11 +1172,9 @@ pub async fn delete(
         "UPDATE facts f SET invalidated_at = now()
           WHERE f.kb_id = $1 AND f.invalidated_at IS NULL AND f.id = ANY($3)
             AND EXISTS (SELECT 1 FROM fact_evidence fe
-                        JOIN chunks c ON c.id = fe.chunk_id
-                        WHERE fe.fact_id = f.id AND c.document_id = $2)
+                        WHERE fe.fact_id = f.id AND fe.document_id = $2)
             AND NOT EXISTS (SELECT 1 FROM fact_evidence fe
-                            JOIN chunks c ON c.id = fe.chunk_id
-                            JOIN documents d ON d.id = c.document_id
+                            JOIN documents d ON d.id = fe.document_id
                             WHERE fe.fact_id = f.id AND d.deleted_at IS NULL)
             -- 实体的本名不随文档走（0041）：建实体时就记下了这条名字事实，这篇文档只是
             -- 给它补过出处。删掉出处，实体还叫这个名字，名字栏里不能少了它
@@ -1260,8 +1267,7 @@ async fn reattest_tx(
         "UPDATE facts f SET attested_from = e.first
            FROM (SELECT fe.fact_id, min(d.doc_time) AS first
                    FROM fact_evidence fe
-                   JOIN chunks c ON c.id = fe.chunk_id
-                   JOIN documents d ON d.id = c.document_id
+                   JOIN documents d ON d.id = fe.document_id
                   WHERE fe.fact_id = ANY($1) AND d.deleted_at IS NULL AND d.doc_time IS NOT NULL
                   GROUP BY fe.fact_id) e
           WHERE f.id = e.fact_id AND f.invalidated_at IS NULL AND f.layer <> 'open'
@@ -1292,8 +1298,7 @@ async fn lock_cited_timelines(
 ) -> AppResult<(Vec<Uuid>, Vec<crate::temporal::Timeline>)> {
     let cited_sql = "SELECT DISTINCT f.id FROM facts f
                        JOIN fact_evidence fe ON fe.fact_id = f.id
-                       JOIN chunks c ON c.id = fe.chunk_id
-                      WHERE f.kb_id = $1 AND f.invalidated_at IS NULL AND c.document_id = $2";
+                      WHERE f.kb_id = $1 AND f.invalidated_at IS NULL AND fe.document_id = $2";
     let cited: Vec<Uuid> = sqlx::query_scalar(cited_sql)
         .bind(kb_id)
         .bind(document_id)
@@ -1379,6 +1384,27 @@ async fn restore_tx(
     if hit.rows_affected() == 0 {
         return Err(AppError::Conflict("Document is not deleted".into()));
     }
+    // 删除时被停下的抽取，恢复后要重新排上：不然文档停在 queued/extracting、
+    // 任务却已 failed，再也没有人抽它。别的状态（没有抽取、抽完了）不凭空排一份
+    let graph_status: Option<String> =
+        sqlx::query_scalar("SELECT graph_status FROM documents WHERE id = $1")
+            .bind(id)
+            .fetch_one(&mut **tx)
+            .await?;
+    if matches!(graph_status.as_deref(), Some("queued" | "extracting")) {
+        sqlx::query(
+            "UPDATE documents SET graph_status = 'queued', graph_error = NULL, updated_at = now()
+              WHERE id = $1",
+        )
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+        crate::jobs::enqueue_extraction_tx(
+            tx,
+            serde_json::json!({ "document_id": id, "proposed_by": null, "proposed_token": null }),
+        )
+        .await?;
+    }
     sqlx::query("UPDATE chunks SET superseded_at = NULL WHERE id = ANY($1)")
         .bind(&chunk_ids)
         .execute(&mut **tx)
@@ -1388,8 +1414,7 @@ async fn restore_tx(
     let shared: Vec<(Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
         "SELECT DISTINCT f.id, f.invalidated_at FROM facts f
            JOIN fact_evidence fe ON fe.fact_id = f.id
-           JOIN chunks c ON c.id = fe.chunk_id
-          WHERE f.kb_id = $1 AND c.document_id = $2 AND f.invalidated_at IS NOT NULL
+          WHERE f.kb_id = $1 AND fe.document_id = $2 AND f.invalidated_at IS NOT NULL
             AND EXISTS (SELECT 1 FROM document_deletions dd
                          JOIN documents d ON d.id = dd.document_id
                         WHERE dd.kb_id = $1 AND dd.reverted_at IS NULL
@@ -1754,15 +1779,8 @@ pub async fn queue_extraction_one(pool: &PgPool, document_id: Uuid) -> AppResult
     .bind(document_id)
     .execute(&mut *tx)
     .await?;
-    let (job_id,): (i64,) = sqlx::query_as(
-        "INSERT INTO jobs (kind, payload)
-         VALUES ('extract_document', jsonb_build_object('document_id', $1::text))
-         RETURNING id",
-    )
-    .bind(document_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    crate::jobs::notify_worker_tx(&mut tx).await?;
+    let payload = serde_json::json!({ "document_id": document_id });
+    let job_id = crate::jobs::enqueue_extraction_tx(&mut tx, payload).await?;
     tx.commit().await?;
     Ok(job_id)
 }
@@ -1916,7 +1934,7 @@ pub async fn vector_search(
     }
     let query_vec = Vector::from(embedding.to_vec());
     let mut tx = pool.begin().await?;
-    crate::vector_index::relaxed_order(pool, &mut tx).await?;
+    crate::vector_index::relaxed_order(&mut tx).await?;
     let rows: Vec<(Uuid,)> = sqlx::query_as(&format!(
         "WITH nearest AS MATERIALIZED (
              SELECT id, {distance} AS distance FROM chunks c
@@ -2078,31 +2096,13 @@ pub async fn queue_extraction(
     .bind(&ids)
     .execute(&mut *tx)
     .await?;
-    // payload 形状与 jobs::enqueue(json!({"document_id": id})) 一致：uuid 序列化为字符串
-    sqlx::query(
-        "INSERT INTO jobs (kind, payload)
-         SELECT 'extract_document', jsonb_build_object('document_id', id::text)
-         FROM unnest($1::uuid[]) AS t(id)",
-    )
-    .bind(&ids)
-    .execute(&mut *tx)
-    .await?;
-    crate::jobs::notify_worker_tx(&mut tx).await?;
+    let payloads: Vec<_> = ids
+        .iter()
+        .map(|id| serde_json::json!({ "document_id": id }))
+        .collect();
+    crate::jobs::enqueue_extractions_tx(&mut tx, &payloads).await?;
     tx.commit().await?;
     Ok(ids)
-}
-
-/// 抽取失败：状态与原因一起落库，界面才有东西可展示。
-pub async fn set_graph_failed(pool: &PgPool, id: Uuid, error: &str) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE documents SET graph_status = 'failed', graph_error = $2, updated_at = now()
-         WHERE id = $1",
-    )
-    .bind(id)
-    .bind(error)
-    .execute(pool)
-    .await?;
-    Ok(())
 }
 
 /// 抽取任务的所有权凭证：每次"开始新一轮抽取"自增。

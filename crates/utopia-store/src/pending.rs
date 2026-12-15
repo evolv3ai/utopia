@@ -232,7 +232,7 @@ pub async fn list(
     .await?)
 }
 
-/// [`list`] 翻到底一共多少行（0076：列表响应里的 `total`）。数的是列表自己那条查询的行，
+/// [`list`] 翻到底一共多少行（0080：列表响应里的 `total`）。数的是列表自己那条查询的行，
 /// 不是 `pending_facts` 的行数：列表内连接了主语实体与分块，连接丢掉的行这里也不数
 pub async fn total(pool: &PgPool, kb_id: Uuid) -> AppResult<i64> {
     Ok(sqlx::query_scalar(&format!(

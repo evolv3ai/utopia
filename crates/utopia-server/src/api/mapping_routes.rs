@@ -35,7 +35,7 @@ pub struct ListQuery {
 /// 看得见答案却看不见口径，等于要人信一个不给看的算法。改（`revise`）
 /// 才要 Editor。
 ///
-/// 个人令牌也能读（0076）：令牌走 `review_ops::mappings`（主人至少是 Viewer、令牌的
+/// 个人令牌也能读（0080）：令牌走 `review_ops::mappings`（主人至少是 Viewer、令牌的
 /// `kb_ids` 够得着这个库，否则 404），会话照旧过下面的 `require_kb`。两边过了检查拿的都是
 /// [`page_body`] 的那一页——令牌要先读得到映射，才定得了它
 pub async fn list(

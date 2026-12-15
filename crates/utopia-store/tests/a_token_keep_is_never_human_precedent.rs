@@ -1,4 +1,4 @@
-//! 令牌 agent 把一对重复项分开（0076），打在真库上。
+//! 令牌 agent 把一对重复项分开（0080），打在真库上。
 //!
 //! 要钉住的行为：
 //!
@@ -13,7 +13,7 @@
 //! - **人的决定照旧算**（E19）：同一个库里人亲手分开的一对仍是先例，令牌分开的那一对
 //!   在哪一族先例里都不出现——哪怕令牌的主人就是这个人
 //! - **裁定表**：19 行与所有者的裁定一致
-//! - **迁移 0128 可重放**：把它的 SQL 原样再跑一遍，成功，结构一行不变
+//! - **迁移 0132 可重放**：把它的 SQL 原样再跑一遍，成功，结构一行不变
 //!
 //! 这个测试自成一个二进制（为什么见 `store/main.rs`）：重放迁移碰的是**全库**的结构，
 //! 不属于任何一个 kb——`ALTER TABLE resolution_reviews` 要整张表的排他锁，和合并二进制里
@@ -35,7 +35,7 @@ use utopia_store::token_agent_actions::{self, TokenAgentAction};
 use uuid::Uuid;
 
 const MIGRATION: &str =
-    include_str!("../../../migrations/0128_a_token_agent_action_is_kept_in_its_own_ledger.sql");
+    include_str!("../../../migrations/0132_a_token_agent_action_is_kept_in_its_own_ledger.sql");
 
 /// 本文件里连库的测试一个一个跑。每个 `#[tokio::test]` 有自己的运行时，
 /// tokio 的 Mutex 不绑运行时，跨得过去
@@ -261,7 +261,7 @@ async fn history(pool: &PgPool, kb: Uuid, it: &ReviewItem) -> anyhow::Result<Val
     }))
 }
 
-// ───────────────────────── 迁移 0128 可重放 ─────────────────────────
+// ───────────────────────── 迁移 0132 可重放 ─────────────────────────
 
 /// 全库结构的一份快照，一行一个对象。与 `a_second_migration_run_changes_no_schema`
 /// 同一份查询：直接读 `pg_catalog`，表、列、索引、约束各一类
@@ -330,15 +330,15 @@ async fn columns(pool: &PgPool, table: &str) -> anyhow::Result<Vec<String>> {
 }
 
 #[tokio::test]
-async fn replaying_migration_0128_changes_nothing() -> anyhow::Result<()> {
+async fn replaying_migration_0132_changes_nothing() -> anyhow::Result<()> {
     let Some(url) = utopia_store::test_db::url() else {
         return Ok(());
     };
     let _serial = SERIAL.lock().await;
     let pool = PgPool::connect(&url).await?;
 
-    // 库是迁移过的（`test_db` 的约定）：0128 建的表与列已经在，形状就是约定的那样。
-    // 后来的迁移（0129 起）会给这张台账加列，所以这里问的是「0128 建的每一列都在」，
+    // 库是迁移过的（`test_db` 的约定）：0132 建的表与列已经在，形状就是约定的那样。
+    // 后来的迁移（0133 起）会给这张台账加列，所以这里问的是「0132 建的每一列都在」，
     // 不是「只有这些列」
     let ledger = columns(&pool, "token_agent_actions").await?;
     for column in [
@@ -356,7 +356,7 @@ async fn replaying_migration_0128_changes_nothing() -> anyhow::Result<()> {
     ] {
         assert!(
             ledger.contains(&column.to_string()),
-            "token_agent_actions lacks the 0128 column `{column}`: {ledger:#?}"
+            "token_agent_actions lacks the 0132 column `{column}`: {ledger:#?}"
         );
     }
     assert!(
@@ -383,7 +383,7 @@ async fn replaying_migration_0128_changes_nothing() -> anyhow::Result<()> {
     let new: Vec<&String> = after.iter().filter(|l| !before.contains(l)).collect();
     assert!(
         before == after,
-        "replaying migration 0128 changed the schema\nonly before: {gone:#?}\nonly after: {new:#?}"
+        "replaying migration 0132 changed the schema\nonly before: {gone:#?}\nonly after: {new:#?}"
     );
     Ok(())
 }

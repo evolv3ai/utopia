@@ -15,7 +15,7 @@ pub enum AppError {
     /// Localizable conflict; legacy internal callers may still use Conflict.
     #[error("{message}")]
     CodedConflict { code: &'static str, message: String },
-    /// 带 code 的 429：调用本身没有错，只是这一段时间里做得太多了，等一等再来（0076：
+    /// 带 code 的 429：调用本身没有错，只是这一段时间里做得太多了，等一等再来（0080：
     /// 令牌 agent 落地的写入按令牌、按库限速，code 是 `agent_rate_limited`）。
     /// 什么都没改——与 409 不同，重试是对的，只是不是现在
     #[error("{message}")]
@@ -41,6 +41,16 @@ pub enum AppError {
 }
 
 impl AppError {
+    /// Postgres 自己取消了这条语句（SQLSTATE 57014）：交互读那个池上设的 `statement_timeout` 到了；
+    /// 或者池子满了，等连接等到了 `acquire_timeout`
+    pub fn is_timeout(&self) -> bool {
+        match self {
+            AppError::Db(sqlx::Error::Database(e)) => e.code().as_deref() == Some("57014"),
+            AppError::Db(sqlx::Error::PoolTimedOut) => true,
+            _ => false,
+        }
+    }
+
     pub fn invalid(code: &'static str, message: impl Into<String>) -> Self {
         AppError::Invalid {
             code,

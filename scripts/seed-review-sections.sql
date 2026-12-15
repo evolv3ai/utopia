@@ -1,5 +1,5 @@
 -- Seeds one existing knowledge base so that every Review section lists something
--- (ADR 0076: the token read surface is checked against a base with items in all
+-- (ADR 0080: the token read surface is checked against a base with items in all
 -- thirteen sections).
 --
 -- Usage, on a migrated database, for a base that already exists:

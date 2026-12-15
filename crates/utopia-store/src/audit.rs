@@ -185,7 +185,7 @@ pub async fn list_for_kb(
            AND ($4::timestamptz IS NULL OR e.created_at >= $4)
            AND ($5::timestamptz IS NULL OR e.created_at < $5)";
 
-    // 经令牌做的动作（0076 决定 8）：detail 里的令牌 id 与名字快照单独回出来，界面写成
+    // 经令牌做的动作（0080 决定 8）：detail 里的令牌 id 与名字快照单独回出来，界面写成
     // 「主人 via 令牌名」。`declared_client` 是请求自己报的 User-Agent——只在带令牌的行上回，
     // 而且只是展示：它由调用方完全控制，不是验证过的身份。`batch_id` 是成批调用的号，
     // 只有批里的一笔带着它（detail 里的 `batch_id`）；别的行读到的是 NULL，不序列化
